@@ -1,6 +1,7 @@
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { androidSigning, assertUpdateSigner } from "./android-signing";
 
 const root = join(import.meta.dir, "..");
 const android = join(root, "projects", "android");
@@ -9,24 +10,19 @@ const dist = join(root, "dist");
 const repository = "Tenkayro/ControlDeck";
 const versionPattern = /^v?(0|[1-9]\d*)\.0\.0$/;
 
-async function run(command: string[], capture = false, cwd = root) {
-  const process = Bun.spawn(command, { cwd, stdout: capture ? "pipe" : "inherit", stderr: "inherit", stdin: "inherit" });
+async function run(command: string[], capture = false, cwd = root, env = process.env) {
+  const process = Bun.spawn(command, { cwd, env, stdout: capture ? "pipe" : "inherit", stderr: "inherit", stdin: "inherit" });
   const result = process.stdout ? new Response(process.stdout).text() : Promise.resolve("");
   if (await process.exited !== 0) throw new Error(command.slice(0, 3).join(" ") + " failed");
   return (await result).trim();
 }
 
-function gradle(...args: string[]) {
-  return run(process.platform === "win32" ? ["cmd.exe", "/d", "/c", "gradlew.bat", ...args] : ["sh", "./gradlew", ...args], false, android);
+function gradle(args: string[], env = process.env) {
+  return run(process.platform === "win32" ? ["cmd.exe", "/d", "/c", "gradlew.bat", ...args] : ["sh", "./gradlew", ...args], false, android, env);
 }
 
-function hasReleaseKey() {
-  const names = ["CONTROLDECK_KEYSTORE", "CONTROLDECK_STORE_PASSWORD", "CONTROLDECK_KEY_ALIAS", "CONTROLDECK_KEY_PASSWORD"];
-  return names.every(name => Boolean(Bun.env[name]));
-}
-
-async function buildAndroid(version: string, output: string) {
-  await gradle(":app:assembleRelease", "-PcontrolDeckVersion=" + version);
+async function buildAndroid(version: string, output: string, env = process.env) {
+  await gradle([":app:assembleRelease", "-PcontrolDeckVersion=" + version], env);
   await mkdir(output, { recursive: true });
   await copyFile(join(android, "app", "build", "outputs", "apk", "release", "app-release.apk"), join(output, "ControlDeck.apk"));
 }
@@ -50,8 +46,6 @@ async function remoteMajor() {
 }
 
 async function release() {
-  if (!hasReleaseKey()) throw new Error("Set CONTROLDECK_KEYSTORE, CONTROLDECK_STORE_PASSWORD, CONTROLDECK_KEY_ALIAS and CONTROLDECK_KEY_PASSWORD for the permanent Android release key.");
-  if (!await Bun.file(Bun.env.CONTROLDECK_KEYSTORE!).exists()) throw new Error("Android release keystore was not found.");
   await run(["gh", "auth", "status"]);
   const origin = await run(["git", "remote", "get-url", "origin"], true);
   if (!/^(https:\/\/github\.com\/|git@github\.com:)Tenkayro\/ControlDeck(?:\.git)?$/i.test(origin)) {
@@ -61,10 +55,21 @@ async function release() {
     throw new Error("A release requires a clean main branch.");
   }
   const commit = await run(["git", "rev-parse", "HEAD"], true);
-  const version = (await remoteMajor() + 1) + ".0.0";
+  const major = await remoteMajor();
+  const signing = await androidSigning(major === 0);
+  const version = (major + 1) + ".0.0";
   const tag = "v" + version;
   const output = join(dist, tag);
-  await Promise.all([buildAndroid(version, output), buildWindows(version, output)]);
+  await Promise.all([buildAndroid(version, output, signing), buildWindows(version, output)]);
+  if (major > 0) {
+    const previous = await mkdtemp(join(tmpdir(), "controldeck-previous-"));
+    try {
+      await run(["gh", "release", "download", "--repo", repository, "--pattern", "ControlDeck.apk", "--dir", previous]);
+      await assertUpdateSigner(join(previous, "ControlDeck.apk"), join(output, "ControlDeck.apk"));
+    } finally {
+      await rm(previous, { recursive: true, force: true });
+    }
+  }
   if (await run(["git", "rev-parse", "HEAD"], true) !== commit || await run(["git", "status", "--porcelain"], true)) {
     throw new Error("The checkout changed during the release build.");
   }
@@ -79,7 +84,7 @@ const version = Bun.env.CONTROLDECK_BUILD_VERSION ?? "1.0.0";
 if (!versionPattern.test(version) || version.startsWith("v")) throw new Error("Expected build version X.0.0");
 switch (process.argv[2]) {
   case "dev:android":
-    await gradle(":app:installDebug");
+    await gradle([":app:installDebug"]);
     await run(["adb", "shell", "am", "start", "-n", "com.controldeck.mobile/.MainActivity"], false, android);
     break;
   case "dev:windows":
