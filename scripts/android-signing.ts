@@ -100,10 +100,14 @@ export async function assertUpdateSigner(previous: string, next: string) {
 
   async function fingerprints(apk: string) {
     const output = await checked(["java", "-jar", jar, "verify", "--print-certs", apk]);
-    const digests = Array.from(output.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})\s*$/gmi),
-      match => match[1].toLowerCase()).sort();
-    if (digests.length === 0) throw new Error("Could not read the APK signing certificate.");
-    return digests.join(",");
+    const certificates = Array.from(output.matchAll(/^(.+) certificate SHA-256 digest: ([a-f0-9]{64})\s*$/gmi))
+      .filter(([, label]) => !/^Source Stamp Signer:?$/i.test(label));
+    // Build Tools 37 prefixes signer labels with the signature scheme and adds a colon.
+    const signerLabel = /^(?:V\d+(?:\.\d+)? )?Signer(?: #\d+:?|:)$/i;
+    if (certificates.length === 0 || certificates.some(([, label]) => !signerLabel.test(label))) {
+      throw new Error("Could not read the APK signing certificate: " + apk);
+    }
+    return certificates.map(([, , digest]) => digest.toLowerCase()).sort().join(",");
   }
   const [before, after] = await Promise.all([fingerprints(previous), fingerprints(next)]);
   if (before !== after)
