@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -20,6 +21,9 @@ internal sealed class DeckServer : IAsyncDisposable
 {
     internal const int Port = 47831;
     internal const int MaxConfigurationBytes = 6 * 1024 * 1024;
+    internal static readonly int MaxTileCount = MaxConfigurationBytes /
+        JsonSerializer.SerializeToUtf8Bytes(WireKey(new DeckKey()), LocalStore.Json).Length;
+    private static readonly DeckKey EmptyKey = new();
     private readonly LocalStore store;
     private readonly ActionRuntime runtime;
     private readonly X509Certificate2 certificate;
@@ -158,25 +162,48 @@ internal sealed class DeckServer : IAsyncDisposable
             profile.Id,
             name = profile.DisplayName,
             profile.NameKey,
-            pages = profile.Pages.Select(page => new
+            pages = profile.Pages.SelectMany(page => Enumerable.Range(0, page.ScreenCount).Select(screen => new
             {
-                page.Id,
-                name = page.DisplayName,
-                page.NameKey,
-                keys = page.Keys.Select(key => new
-                {
-                    key.Action,
-                    label = ActionCatalog.Label(key),
-                    labelKey = key.Label.Length == 0 ? ActionCatalog.Find(key.Action)?.LabelKey : null,
-                    icon = ActionCatalog.LegacyIcon(key),
-                    iconId = ActionCatalog.IconId(key),
-                    key.Color,
-                    key.Image,
-                    state = WireStateId(ActionRuntime.StateId(key))
-                })
-            })
+                id = screen == 0 ? page.Id : $"{page.Id}:{screen.ToString(CultureInfo.InvariantCulture)}",
+                name = page.ScreenCount == 1 ? page.DisplayName :
+                    Strings.Format("deck.screenName", page.DisplayName, screen + 1, page.ScreenCount),
+                nameKey = page.ScreenCount == 1 ? page.NameKey : null,
+                tileCount = Math.Min(DeckPage.TilesPerScreen, page.Keys.Length - screen * DeckPage.TilesPerScreen),
+                // Older Android versions expect exactly 15 entries per wire page.
+                keys = Enumerable.Range(screen * DeckPage.TilesPerScreen, DeckPage.TilesPerScreen)
+                    .Select(index => WireKey(index < page.Keys.Length ? page.Keys[index] : EmptyKey))
+            }))
         })
     }, LocalStore.Json);
+
+    private static object WireKey(DeckKey key) => new
+    {
+        key.Action,
+        label = ActionCatalog.Label(key),
+        labelKey = key.Label.Length == 0 ? ActionCatalog.Find(key.Action)?.LabelKey : null,
+        icon = ActionCatalog.LegacyIcon(key),
+        iconId = ActionCatalog.IconId(key),
+        key.Color,
+        key.Image,
+        state = WireStateId(ActionRuntime.StateId(key))
+    };
+
+    internal static DeckKey? FindKey(DeckProfile profile, string? pageId, int index)
+    {
+        if (string.IsNullOrEmpty(pageId) || index is < 0 or >= DeckPage.TilesPerScreen) return null;
+        var separator = pageId.LastIndexOf(':');
+        var screen = 0;
+        if (separator >= 0)
+        {
+            if (!int.TryParse(pageId.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out screen) || screen < 1)
+                return null;
+            pageId = pageId[..separator];
+        }
+        var page = Array.Find(profile.Pages, item => item.Id == pageId);
+        if (page is null || screen >= page.ScreenCount) return null;
+        var slot = screen * DeckPage.TilesPerScreen + index;
+        return slot < page.Keys.Length ? page.Keys[slot] : null;
+    }
 
     private static string WireStateId(string id) => id.Contains(':')
         ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))
@@ -229,8 +256,7 @@ internal sealed class DeckServer : IAsyncDisposable
         else
         {
             var profile = Array.Find(configuration.Profiles, item => item.Id == command.Profile);
-            var page = profile is null ? null : Array.Find(profile.Pages, item => item.Id == command.Page);
-            var key = page is null || command.Index < 0 || command.Index >= page.Keys.Length ? null : page.Keys[command.Index];
+            var key = profile is null ? null : FindKey(profile, command.Page, command.Index);
             if (key is null || ActionCatalog.Find(key.Action) is null || !Pairing.IsPaired(device))
                 error = new("error.unavailable");
             else error = await Task.Run(() => runtime.Execute(key, () => store.Configuration.Revision == command.Revision &&

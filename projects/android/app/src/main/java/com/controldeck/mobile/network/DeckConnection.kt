@@ -55,7 +55,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     val deck = _deck.asStateFlow()
     private val _preferences = MutableStateFlow(store.preferences)
     val preferences = _preferences.asStateFlow()
-    private val _selection = MutableStateFlow(store.profile to store.page)
+    private val _selection = MutableStateFlow(store.selection)
     val selection = _selection.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
@@ -78,10 +78,11 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
         _preferences.value = value
     }
 
-    fun select(profile: DeckProfile, page: DeckPage) {
-        store.profile = profile.id
-        store.page = page.id
-        _selection.value = profile.id to page.id
+    fun select(profileId: String, pageId: String) {
+        val selected = profileId to pageId
+        if (_selection.value == selected) return
+        store.selection = selected
+        _selection.value = selected
     }
 
     fun pair(text: String) {
@@ -174,11 +175,11 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
         _message.value = tr("error.cameraDenied")
     }
 
-    fun press(profile: DeckProfile, page: DeckPage, index: Int): Boolean {
+    fun press(profile: DeckProfile, page: DeckPage, index: Int, visibleRevision: String?): Boolean {
         val connection = socket ?: return false
         val state = _deck.value
         val revision = state.configuration?.revision ?: return false
-        if (state.connection != Connection.ONLINE || pendingSequence != null ||
+        if (revision != visibleRevision || state.connection != Connection.ONLINE || pendingSequence != null ||
             SystemClock.elapsedRealtime() - lastLive > 1500L || lease.isEmpty()) return false
         val id = ++sequence
         val request = JSONObject().put("type", "press").put("revision", revision).put("profile", profile.id)

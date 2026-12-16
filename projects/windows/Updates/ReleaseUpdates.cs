@@ -15,22 +15,25 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
     private const string AssetName = "ControlDeck-Setup.exe";
     private const long MaxSize = 100 * 1024 * 1024;
     private static readonly HttpClient Http = CreateClient();
-    private ReleaseAsset? asset;
-    private string? latest;
-    private string? readyPath;
-    private bool busy;
+    private (ReleaseAsset Asset, Version Version)? available;
 
     [ObservableProperty] public partial string Status { get; set; }
         = Strings.Get("update.idle");
-    [ObservableProperty] public partial bool CanInstall { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckCommand))]
+    [NotifyCanExecuteChangedFor(nameof(InstallCommand))]
+    public partial bool IsBusy { get; set; }
 
-    [RelayCommand]
+    public bool HasUpdate => available is not null;
+
+    private bool CanCheck() => !IsBusy;
+    private bool CanInstall() => HasUpdate && !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanCheck))]
     internal async Task Check()
     {
-        if (busy) return;
-        busy = true;
-        CanInstall = false;
-        readyPath = null;
+        if (IsBusy) return;
+        IsBusy = true;
         Status = Strings.Get("update.checking");
         try
         {
@@ -42,63 +45,67 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
             if (release is null || !Version.TryParse(release.Tag.TrimStart('v'), out var version) ||
                 version <= new Version(current.Major, current.Minor, current.Build))
             {
-                asset = null;
+                available = null;
                 Status = Strings.Get("update.current");
                 return;
             }
-            asset = release.Assets.SingleOrDefault(item => item.Name == AssetName &&
+            var asset = release.Assets.SingleOrDefault(item => item.Name == AssetName &&
                 item.Url == $"{RepoUrl}/releases/download/{release.Tag}/{AssetName}" &&
                 item.Size is > 0 and <= MaxSize && item.Digest is { Length: 71 } digest &&
                 digest.StartsWith("sha256:") && digest.AsSpan(7).ToArray().All(char.IsAsciiHexDigit));
             if (asset is null) throw new InvalidDataException();
-            latest = version.ToString();
-            Status = Strings.Get("update.downloading");
-            try
-            {
-                readyPath = await DownloadFile(asset);
-                Status = Strings.Format("update.ready", latest);
-                CanInstall = true;
-            }
-            catch (Exception error)
-            {
-                System.Diagnostics.Debug.WriteLine(error);
-                Status = Strings.Get("update.downloadFailed");
-            }
+            available = (asset, version);
+            Status = Strings.Format("update.available", version);
         }
         catch (Exception error)
         {
             System.Diagnostics.Debug.WriteLine(error);
-            asset = null;
             Status = Strings.Get("update.checkFailed");
         }
-        finally { busy = false; }
+        finally
+        {
+            OnPropertyChanged(nameof(HasUpdate));
+            IsBusy = false;
+        }
     }
 
-    [RelayCommand]
-    private void Install()
+    [RelayCommand(CanExecute = nameof(CanInstall))]
+    private async Task Install()
     {
-        if (busy || readyPath is null) return;
+        if (IsBusy || available is not { } target) return;
+        IsBusy = true;
+        Status = Strings.Get("update.downloading");
+        string path;
         try
         {
-            install(readyPath);
-            Status = Strings.Get("update.installing");
-            CanInstall = false;
+            path = await DownloadFile(target.Asset, target.Version);
         }
         catch (Exception error)
         {
             System.Diagnostics.Debug.WriteLine(error);
             Status = Strings.Get("update.downloadFailed");
+            IsBusy = false;
+            return;
+        }
+
+        Status = Strings.Get("update.installing");
+        try { install(path); }
+        catch (Exception error)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            Status = Strings.Get("update.installFailed");
+            IsBusy = false;
         }
     }
 
-    private async Task<string> DownloadFile(ReleaseAsset target)
+    private static async Task<string> DownloadFile(ReleaseAsset target, Version version)
     {
         string? path = null;
         try
         {
             var directory = Path.Combine(Deck.LocalStore.DefaultDirectory, "updates");
             Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, $"ControlDeck-{latest}.exe");
+            var destination = Path.Combine(directory, $"ControlDeck-{version}.exe");
             if (File.Exists(destination))
             {
                 await using var saved = File.OpenRead(destination);

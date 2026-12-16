@@ -5,6 +5,9 @@ import org.json.JSONObject
 import com.controldeck.mobile.localization.Strings
 import com.controldeck.mobile.localization.tr
 
+internal const val DECK_COLUMNS = 5
+internal const val DECK_ROWS = 3
+
 data class DeckKey(
     val action: String = "",
     val label: String = "",
@@ -27,6 +30,9 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>) 
                 DeckProfile(profile.getString("id"), profileName, profile.getJSONArray("pages").objects { page ->
                     val pageKey = page.optString("nameKey")
                     val pageName = if (Strings.lookup(pageKey) != null) tr(pageKey, 1) else page.getString("name")
+                    val capacity = DECK_COLUMNS * DECK_ROWS
+                    val tileCount = page.optInt("tileCount", capacity)
+                    require(tileCount in 1..capacity)
                     DeckPage(page.getString("id"), pageName, page.getJSONArray("keys").objects { key ->
                         DeckKey(
                             action = key.getString("action"),
@@ -37,7 +43,7 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>) 
                             state = key.getString("state"),
                             iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
                         )
-                    }.also { require(it.size == 15) })
+                    }.also { require(it.size == capacity) }.take(tileCount))
                 }.also { require(it.isNotEmpty()) })
             }.also { require(it.isNotEmpty()) })
         }

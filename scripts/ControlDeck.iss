@@ -34,8 +34,14 @@ Name: "{autodesktop}\ControlDeck"; Filename: "{app}\ControlDeck.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\ControlDeck.exe"; Description: "Launch ControlDeck"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ControlDeck.exe"; Flags: nowait runasoriginaluser skipifnotsilent; Check: IsInAppUpdate
 
 [Code]
+function IsInAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:ControlDeckUpdate|0}') = '1';
+end;
+
 function HasRuntime(const Test: String): Boolean;
 var
   ResultCode: Integer;

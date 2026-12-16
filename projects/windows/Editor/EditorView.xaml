@@ -125,25 +125,23 @@
 
     <ScrollViewer Grid.Column="1" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="{Binding TileCountLabel}" Command="{Binding ResizePageCommand}"
+                  AutomationProperties.Name="{loc:Text Key=deck.tileCount}" />
+          <TextBlock Text="{loc:Text Key=deck.screen}" VerticalAlignment="Center"
+                     Visibility="{Binding HasMultipleScreens, Converter={StaticResource Visible}}" />
+          <ComboBox ItemsSource="{Binding Screens}" SelectedIndex="{Binding SelectedScreen, Mode=TwoWay}"
+                    AutomationProperties.Name="{loc:Text Key=deck.screen}" MinWidth="64"
+                    Visibility="{Binding HasMultipleScreens, Converter={StaticResource Visible}}" />
+        </StackPanel>
         <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="8">
-          <Grid ColumnDefinitions="*,*,*,*,*" RowDefinitions="*,*,*" RowSpacing="7" ColumnSpacing="7" Height="294">
-            <ContentPresenter Grid.Row="0" Grid.Column="0" Content="{Binding Tiles[0]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="0" Grid.Column="1" Content="{Binding Tiles[1]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="0" Grid.Column="2" Content="{Binding Tiles[2]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="0" Grid.Column="3" Content="{Binding Tiles[3]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="0" Grid.Column="4" Content="{Binding Tiles[4]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="0" Content="{Binding Tiles[5]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="1" Content="{Binding Tiles[6]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{Binding Tiles[7]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="3" Content="{Binding Tiles[8]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding Tiles[9]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="2" Grid.Column="0" Content="{Binding Tiles[10]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="2" Grid.Column="1" Content="{Binding Tiles[11]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="2" Grid.Column="2" Content="{Binding Tiles[12]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="2" Grid.Column="3" Content="{Binding Tiles[13]}" ContentTemplate="{StaticResource TileTemplate}" />
-            <ContentPresenter Grid.Row="2" Grid.Column="4" Content="{Binding Tiles[14]}" ContentTemplate="{StaticResource TileTemplate}" />
-          </Grid>
+          <ItemsRepeater ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource TileTemplate}">
+            <ItemsRepeater.Layout>
+              <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="5" MinItemWidth="1" MinItemHeight="93"
+                                 MinRowSpacing="7" MinColumnSpacing="7" ItemsStretch="Fill" />
+            </ItemsRepeater.Layout>
+          </ItemsRepeater>
         </Border>
 
         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"

@@ -33,6 +33,7 @@ public sealed record TileViewModel(int Index, string Label, string Name, Symbol 
 internal interface IEditorDialogs
 {
     Task<string?> Name(string title, string initial);
+    Task<int?> TileCount(int current, int maximum);
     Task<bool> Confirm(string title, string message);
     Task<string?> PickImage();
     Task<string?> PickPath(bool folder, bool executable);
@@ -57,6 +58,10 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial DeckChoice? SelectedProfile { get; set; }
     [ObservableProperty] public partial DeckChoice? SelectedPage { get; set; }
     [ObservableProperty] public partial TileViewModel[] Tiles { get; set; }
+    [ObservableProperty] public partial string TileCountLabel { get; set; } = "";
+    [ObservableProperty] public partial int[] Screens { get; set; } = [];
+    [ObservableProperty] public partial int SelectedScreen { get; set; } = -1;
+    [ObservableProperty] public partial bool HasMultipleScreens { get; set; }
     [ObservableProperty] public partial ActionGroup[] Groups { get; set; }
     [ObservableProperty] public partial string Search { get; set; }
     [ObservableProperty] public partial string KeyTitle { get; set; }
@@ -131,6 +136,15 @@ public sealed partial class EditorViewModel : ObservableObject
         Navigate(profile.Id, newValue.Id);
     }
 
+    partial void OnSelectedScreenChanged(int oldValue, int newValue)
+    {
+        if (loading || newValue < 0 || newValue >= page.ScreenCount) return;
+        if (!SaveDraft()) { RestoreSelection(() => SelectedScreen = oldValue); return; }
+        index = newValue * DeckPage.TilesPerScreen;
+        RefreshTiles();
+        LoadDraft();
+    }
+
     private void RestoreSelection(Action set)
     {
         loading = true;
@@ -142,22 +156,39 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         loading = true;
         var all = store.Data.Profiles;
+        var previousPage = page?.Id;
         profile = Array.Find(all, item => item.Id == profileId) ?? all[0];
         page = Array.Find(profile.Pages, item => item.Id == pageId) ?? profile.Pages[0];
+        index = previousPage == page.Id ? Math.Min(index, page.Keys.Length - 1) : 0;
         Profiles = all.Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray();
         Pages = profile.Pages.Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray();
         SelectedProfile = Profiles.First(item => item.Id == profile.Id);
         SelectedPage = Pages.First(item => item.Id == page.Id);
         loading = false;
+        RefreshLayout();
         RefreshTiles();
         LoadDraft();
     }
 
+    private void RefreshLayout()
+    {
+        RestoreSelection(() =>
+        {
+            SelectedScreen = -1;
+            Screens = Enumerable.Range(1, page.ScreenCount).ToArray();
+        });
+        HasMultipleScreens = page.ScreenCount > 1;
+        TileCountLabel = Strings.Format("deck.tileCountValue", page.Keys.Length);
+    }
+
     private void RefreshTiles()
     {
-
-        Tiles = page.Keys.Select((key, slot) =>
+        var screen = index / DeckPage.TilesPerScreen;
+        RestoreSelection(() => SelectedScreen = screen);
+        var start = screen * DeckPage.TilesPerScreen;
+        Tiles = page.Keys.Skip(start).Take(DeckPage.TilesPerScreen).Select((key, position) =>
         {
+            var slot = start + position;
             var title = ActionCatalog.Label(key);
             var custom = key != new DeckKey();
             var color = ThemeColors.KeyColor(key.Color);
@@ -167,12 +198,15 @@ public sealed partial class EditorViewModel : ObservableObject
                 title.Length == 0 ? Strings.Get("deck.empty") : title), ParseSymbol(icon), icon is not null, image,
                 new SolidColorBrush(color), ThemeColors.UseDarkForeground(color) ? new SolidColorBrush(Colors.Black) : new SolidColorBrush(Colors.White),
                 slot == index, custom, new RelayCommand(() => SelectKey(slot)),
-                MoveCommand(slot, slot % 5 > 0 ? slot - 1 : -1), MoveCommand(slot, slot % 5 < 4 ? slot + 1 : -1),
-                MoveCommand(slot, slot - 5), MoveCommand(slot, slot + 5));
+                MoveCommand(slot, slot % DeckPage.Columns > 0 ? slot - 1 : -1),
+                MoveCommand(slot, slot % DeckPage.Columns < DeckPage.Columns - 1 ? slot + 1 : -1),
+                MoveCommand(slot, slot - DeckPage.Columns), MoveCommand(slot, slot + DeckPage.Columns));
         }).ToArray();
     }
 
-    private IRelayCommand MoveCommand(int from, int to) => new RelayCommand(() => Move(from, to), () => to is >= 0 and < 15);
+    private IRelayCommand MoveCommand(int from, int to) => new RelayCommand(() => Move(from, to), () => IsTile(to));
+
+    private bool IsTile(int slot) => slot >= 0 && slot < page.Keys.Length;
 
     private void LoadDraft()
     {
@@ -206,7 +240,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private void SelectKey(int slot)
     {
-        if (index == slot || !SaveDraft()) return;
+        if (!IsTile(slot) || index == slot || !SaveDraft()) return;
         index = slot;
         RefreshTiles();
         LoadDraft();
@@ -275,7 +309,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
     internal void Assign(int slot, ActionDefinition action)
     {
-        if (!SaveDraft() || !UpdateKeys(keys => keys[slot] = keys[slot] with
+        if (!IsTile(slot) || !SaveDraft() || !UpdateKeys(keys => keys[slot] = keys[slot] with
             { Action = action.Id, Argument = keys[slot].Action == action.Id ? keys[slot].Argument : "" })) return;
         index = slot;
         RefreshTiles();
@@ -284,7 +318,8 @@ public sealed partial class EditorViewModel : ObservableObject
 
     internal void Move(int from, int to)
     {
-        if (from == to || !SaveDraft() || !UpdateKeys(keys => (keys[from], keys[to]) = (keys[to], keys[from]))) return;
+        if (!IsTile(from) || !IsTile(to) || from == to || !SaveDraft() ||
+            !UpdateKeys(keys => (keys[from], keys[to]) = (keys[to], keys[from]))) return;
         index = to;
         RefreshTiles();
         LoadDraft();
@@ -294,14 +329,41 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         var keys = (DeckKey[])page.Keys.Clone();
         edit(keys);
+        if (!SaveKeys(keys)) return false;
+        RefreshTiles();
+        return true;
+    }
+
+    private bool SaveKeys(DeckKey[] keys)
+    {
         var updated = page with { Keys = keys };
         var newProfile = profile with { Pages = profile.Pages.Select(item => item.Id == page.Id ? updated : item).ToArray() };
         if (!SaveProfiles(store.Data.Profiles.Select(item => item.Id == profile.Id ? newProfile : item).ToArray()))
             return false;
         profile = newProfile;
         page = updated;
-        RefreshTiles();
         return true;
+    }
+
+    [RelayCommand]
+    private async Task ResizePage()
+    {
+        if (!SaveDraft()) return;
+        var current = page.Keys.Length;
+        var title = Strings.Get("deck.tileCount");
+        if (await dialogs.TileCount(current, DeckServer.MaxTileCount) is not { } count || count == current) return;
+        var empty = new DeckKey();
+        if (count < current && page.Keys.Skip(count).Any(key => key != empty) &&
+            !await dialogs.Confirm(title, Strings.Get("deck.trimTilesConfirm"))) return;
+
+        var keys = new DeckKey[count];
+        Array.Copy(page.Keys, keys, Math.Min(count, current));
+        if (count > current) Array.Fill(keys, empty, current, count - current);
+        if (!SaveKeys(keys)) return;
+        index = count > current ? current : Math.Min(index, count - 1);
+        RefreshLayout();
+        RefreshTiles();
+        LoadDraft();
     }
 
     private bool SaveProfiles(DeckProfile[] values)

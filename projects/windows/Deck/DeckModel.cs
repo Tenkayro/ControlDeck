@@ -8,9 +8,15 @@ public sealed record DeckKey(string Action = "", string Label = "", string Icon 
 
 public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null)
 {
+    public const int Columns = 5;
+    public const int TilesPerScreen = Columns * 3;
+
     public static DeckPage Create(string? name = null) =>
         new(Guid.NewGuid().ToString("N"), name ?? Strings.Format("deck.pageDefault", 1),
-            Enumerable.Repeat(new DeckKey(), 15).ToArray(), name is null ? "deck.pageDefault" : "");
+            Enumerable.Repeat(new DeckKey(), TilesPerScreen).ToArray(), name is null ? "deck.pageDefault" : "");
+
+    [JsonIgnore]
+    public int ScreenCount => (Keys.Length + TilesPerScreen - 1) / TilesPerScreen;
 
     [JsonIgnore]
     public string DisplayName => string.IsNullOrEmpty(NameKey) ? Name : Strings.Format(NameKey, 1);

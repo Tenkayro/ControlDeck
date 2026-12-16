@@ -17,17 +17,20 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -39,9 +42,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.controldeck.mobile.network.DeckConnection
 import com.controldeck.mobile.localization.tr
 import com.controldeck.mobile.updates.AppUpdates
+import kotlinx.coroutines.launch
 
 private val dark = darkColorScheme(
     primary = Color(0xFF78E0C1), onPrimary = Color(0xFF0C3129),
@@ -99,7 +106,19 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     val haptic = LocalHapticFeedback.current
     val profiles = deck.configuration?.profiles.orEmpty()
     val profile = profiles.firstOrNull { it.id == selection.first } ?: profiles.firstOrNull()
-    val page = profile?.pages?.firstOrNull { it.id == selection.second } ?: profile?.pages?.firstOrNull()
+    val pageIds = remember(profile?.pages) { profile?.pages.orEmpty().map { it.id } }
+    val pager = if (profile == null) null else key(profile.id, pageIds) {
+        rememberPagerState(pageIds.indexOfFirst { it == selection.second }.coerceAtLeast(0)) { pageIds.size }
+    }
+    val selectedPage = pager?.let { profile?.pages?.getOrNull(it.settledPage) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) {
+        if (pager != null && profile != null) {
+            snapshotFlow { pager.settledPage }.collect { index ->
+                pageIds.getOrNull(index)?.let { connection.select(profile.id, it) }
+            }
+        }
+    }
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(
@@ -107,10 +126,14 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (profile != null && page != null) {
-                        Selector(tr("deck.profile"), profile.name, profiles, { it.name }) { connection.select(it, it.pages.first()) }
+                    if (profile != null && selectedPage != null) {
+                        Selector(tr("deck.profile"), profile.name, profiles, { it.name }) {
+                            if (it.id != profile.id) connection.select(it.id, it.pages.first().id)
+                        }
                         if (profile.pages.size > 1)
-                            Selector(tr("deck.page"), page.name, profile.pages, { it.name }) { connection.select(profile, it) }
+                            Selector(tr("deck.page"), selectedPage.name, profile.pages, { it.name }) { page ->
+                                scope.launch { pager.scrollToPage(pageIds.indexOf(page.id)) }
+                            }
                     } else {
                         Text(tr("app.name"), color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
@@ -124,7 +147,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                     }
                 }
 
-                if (page == null) {
+                if (profile == null || pager == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (deck.connection == Connection.UNPAIRED || deck.connection == Connection.REVOKED ||
                             deck.connection == Connection.UNTRUSTED) {
@@ -133,20 +156,12 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             else tr("devices.loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    val online = deck.connection == Connection.ONLINE
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        repeat(3) { row ->
-                            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                repeat(5) { column ->
-                                    val index = row * 5 + column
-                                    val key = page.keys[index]
-                                    DeckTile(key, deck.states[key.state], deck.states["audio.level"]?.toIntOrNull(), online && !deck.pending && key.action.isNotEmpty(),
-                                        Modifier.weight(1f).fillMaxHeight()) {
-                                        if (profile != null && connection.press(profile, page, index) && preferences.haptics)
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
-                                }
-                            }
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                        pageSpacing = 8.dp, key = { pageIds[it] }) { screen ->
+                        val page = profile.pages[screen]
+                        DeckGrid(page, deck, !pager.isScrollInProgress) { index ->
+                            if (connection.press(profile, page, index, deck.configuration?.revision) && preferences.haptics)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     }
                     MonitorBar(deck.hardware)
@@ -197,17 +212,38 @@ private fun Status(connection: Connection) {
 @Composable
 private fun <T> Selector(category: String, current: String, options: List<T>, name: (T) -> String, choose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }, modifier = Modifier.height(44.dp),
-            contentPadding = PaddingValues(horizontal = 7.dp)) {
-            Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 125.dp).semantics { contentDescription = tr("deck.selected", category, current) },
-                fontWeight = FontWeight.SemiBold)
-            FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.padding(start = 4.dp), 12.sp)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(name(option)) }, onClick = { choose(option); open = false })
+    TextButton(onClick = { open = true }, modifier = Modifier.height(44.dp),
+        contentPadding = PaddingValues(horizontal = 7.dp)) {
+        Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 125.dp).semantics { contentDescription = tr("deck.selected", category, current) },
+            fontWeight = FontWeight.SemiBold)
+        FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.padding(start = 4.dp), 12.sp)
+    }
+    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(category) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                items(options) { option ->
+                    Text(name(option), Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { choose(option); open = false }.padding(vertical = 12.dp))
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { open = false }) { Text(tr("app.cancel")) } })
+}
+
+@Composable
+private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (Int) -> Unit) {
+    val enabled = settled && deck.connection == Connection.ONLINE && !deck.pending
+    val level = deck.states["audio.level"]?.toIntOrNull()
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(DECK_ROWS) { row ->
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(DECK_COLUMNS) { column ->
+                    val index = row * DECK_COLUMNS + column
+                    val tile = page.keys.getOrNull(index)
+                    val size = Modifier.weight(1f).fillMaxHeight()
+                    if (tile == null) Spacer(size)
+                    else DeckTile(tile, deck.states[tile.state], level, enabled && tile.action.isNotEmpty(), size) { press(index) }
+                }
             }
         }
     }

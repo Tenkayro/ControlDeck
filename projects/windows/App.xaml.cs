@@ -110,7 +110,9 @@ public sealed partial class App : Application
 
     private void InstallUpdate(string path)
     {
-        using var setup = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })
+        // Inno Setup's silent mode still displays the installation progress window.
+        using var setup = Process.Start(new ProcessStartInfo(path, "/SP- /SILENT /NORESTART /ControlDeckUpdate=1")
+            { UseShellExecute = true })
             ?? throw new InvalidOperationException();
         _ = Quit();
     }

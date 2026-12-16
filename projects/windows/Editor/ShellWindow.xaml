@@ -24,7 +24,17 @@
           <NavigationViewItem.Icon><icons:SymbolIcon Symbol="Settings" /></NavigationViewItem.Icon>
         </NavigationViewItem>
       </NavigationView.FooterMenuItems>
-      <ContentControl x:Name="ViewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <Grid RowDefinitions="Auto,*">
+        <InfoBar x:Name="UpdateNotice" Margin="20,0,24,0" IsClosable="False"
+                 IsOpen="{Binding HasUpdate, Mode=OneWay}" Title="{loc:Text Key=update.notice}"
+                 Message="{Binding Status}">
+          <InfoBar.ActionButton>
+            <Button Content="{loc:Text Key=update.install}" Command="{Binding InstallCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+          </InfoBar.ActionButton>
+        </InfoBar>
+        <ContentControl x:Name="ViewHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </Grid>
     </NavigationView>
   </Grid>
 </Window>

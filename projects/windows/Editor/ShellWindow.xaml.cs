@@ -26,6 +26,7 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         Model = new EditorViewModel(store, this);
         editor = new EditorView { DataContext = Model };
         InitializeComponent();
+        UpdateNotice.DataContext = updates;
         Title = Strings.Get("app.name");
         Root.Resources["NavigationViewSelectionIndicatorForeground"] = Application.Current.Resources["DeckAccent"];
         SystemBackdrop = new MicaBackdrop();
@@ -52,6 +53,7 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
 
     private void Navigate(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        UpdateNotice.Visibility = ReferenceEquals(args.SelectedItem, DeckTab) ? Visibility.Visible : Visibility.Collapsed;
         if (ReferenceEquals(args.SelectedItem, DevicesTab))
             ViewHost.Content = new DevicesView(store, server, ConfirmRevoke);
         else if (ReferenceEquals(args.SelectedItem, SettingsTab))
@@ -70,6 +72,17 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         input.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = input.Text.Trim().Length > 0;
         dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? input.Text.Trim() : null;
+    }
+
+    async Task<int?> IEditorDialogs.TileCount(int current, int maximum)
+    {
+        var input = new TextBox { Text = current.ToString(), MinWidth = 160 };
+        var dialog = CreateDialog(Strings.Get("deck.tileCount"), input, Strings.Get("app.save"));
+        input.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled =
+            int.TryParse(input.Text, out var count) && count >= 1 && count <= maximum;
+        dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary && int.TryParse(input.Text, out var selected)
+            && selected >= 1 && selected <= maximum ? selected : null;
     }
 
     Task<bool> IEditorDialogs.Confirm(string title, string message) =>

@@ -19,4 +19,6 @@ The downloads will appear on the releases page once the first public version is 
 - Make another page for everyday shortcuts. Adjust the volume, skip a track, open a folder, or run a sequence of keyboard shortcuts.
 - Keep an eye on CPU, GPU, and memory usage below the buttons.
 
-You can switch profiles and pages from your phone. The Windows app stays in the system tray when you close the editor, so your buttons still work. Both apps support dark and light themes with a custom accent color. When an update is ready, you can install it from **Settings → Updates**.
+Use **Tiles** in the Windows editor to set how many tiles a page has. The **Screen** selector shows each group of up to 15 tiles. On your phone, swipe across the deck or use the page picker to move between screens.
+
+You can switch profiles from your phone. The Windows app stays in the system tray when you close the editor, so your buttons still work. Both apps support dark and light themes with a custom accent color. When an update is ready, you can install it from **Settings → Updates**.

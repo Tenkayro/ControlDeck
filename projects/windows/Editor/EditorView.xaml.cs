@@ -38,7 +38,7 @@ public sealed partial class EditorView : UserControl
         if (DataContext is not EditorViewModel model || sender is not Button { DataContext: TileViewModel target }) return;
         if (e.DataView.Properties.TryGetValue(ActionDrag, out var item) && item is string id && ActionCatalog.Find(id) is { } action)
             model.Assign(target.Index, action);
-        else if (e.DataView.Properties.TryGetValue(KeyDrag, out var key) && key is int from && from is >= 0 and < 15)
+        else if (e.DataView.Properties.TryGetValue(KeyDrag, out var key) && key is int from)
             model.Move(from, target.Index);
         KeyDragOver(sender, e);
     }

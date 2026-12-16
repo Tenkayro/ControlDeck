@@ -71,13 +71,9 @@ internal class DeviceStore(context: Context) {
         }
     }
 
-    var profile: String?
-        get() = values.getString("profile", null)
-        set(value) { values.edit().putString("profile", value).apply() }
-
-    var page: String?
-        get() = values.getString("page", null)
-        set(value) { values.edit().putString("page", value).apply() }
+    var selection: Pair<String?, String?>
+        get() = values.getString("profile", null) to values.getString("page", null)
+        set(value) { values.edit().putString("profile", value.first).putString("page", value.second).apply() }
 
     var preferences: LocalPreferences
         get() = LocalPreferences(values.getBoolean("light", false),
