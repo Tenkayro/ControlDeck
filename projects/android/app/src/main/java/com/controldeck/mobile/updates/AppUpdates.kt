@@ -1,6 +1,7 @@
 package com.controldeck.mobile.updates
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -20,36 +21,33 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-internal data class UpdateStatus(val message: String, val available: Boolean = false, val busy: Boolean = false)
+internal data class UpdateStatus(val message: String, val version: String? = null, val busy: Boolean = false)
 
 internal class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient.Builder().followSslRedirects(false)
         .callTimeout(5, java.util.concurrent.TimeUnit.MINUTES).build()
     private val state = MutableStateFlow(UpdateStatus(tr("update.idle")))
     val status = state.asStateFlow()
-    private var readyFile: File? = null
+    private val notices = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
+    private var available: Asset? = null
+
+    fun acknowledgeNotice(version: String): Boolean {
+        val major = version.substringBefore('.').toInt()
+        if (major <= notices.getInt("lastNotifiedMajor", 0)) return false
+        notices.edit().putInt("lastNotifiedMajor", major).apply()
+        return true
+    }
 
     fun check() {
         if (state.value.busy) return
-        readyFile = null
+        available = null
         state.value = UpdateStatus(tr("update.checking"), busy = true)
         viewModelScope.launch {
             try {
                 val asset = withContext(Dispatchers.IO) { latest() }
-                if (asset == null) {
-                    state.value = UpdateStatus(tr("update.current"))
-                    return@launch
-                }
-                state.value = UpdateStatus(tr("update.downloading"), busy = true)
-                try {
-                    readyFile = withContext(Dispatchers.IO) { downloadFile(asset) }
-                    state.value = UpdateStatus(tr("update.ready", asset.version), available = true)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    android.util.Log.w("ControlDeck", "Release download failed", error)
-                    state.value = UpdateStatus(tr("update.downloadFailed"))
-                }
+                available = asset
+                state.value = if (asset == null) UpdateStatus(tr("update.current"))
+                else UpdateStatus(tr("update.available", asset.version), asset.version)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -86,16 +84,28 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
     }
 
     fun install(open: (Intent) -> Unit) {
-        val file = readyFile ?: return
+        val asset = available ?: return
         if (state.value.busy) return
-        try {
-            val uri = FileProvider.getUriForFile(app, "${app.packageName}.updates", file)
-            open(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            state.value = UpdateStatus(tr("update.installing"), available = true)
-        } catch (error: Exception) {
-            android.util.Log.w("ControlDeck", "Could not open package installer", error)
-            state.value = UpdateStatus(tr("update.downloadFailed"), available = true)
+        state.value = UpdateStatus(tr("update.downloading"), asset.version, busy = true)
+        viewModelScope.launch {
+            val file = try {
+                withContext(Dispatchers.IO) { downloadFile(asset) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("ControlDeck", "Release download failed", error)
+                state.value = UpdateStatus(tr("update.downloadFailed"), asset.version)
+                return@launch
+            }
+            try {
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.updates", file)
+                open(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                state.value = UpdateStatus(tr("update.installing"), asset.version)
+            } catch (error: Exception) {
+                android.util.Log.w("ControlDeck", "Could not open package installer", error)
+                state.value = UpdateStatus(tr("update.installFailed"), asset.version)
+            }
         }
     }
 

@@ -223,6 +223,7 @@
   "app.openNav": "Navigation",
   "error.imageResolution": "Choose an image with fewer than 40 million pixels.",
   "update.install": "Install",
+  "update.later": "Later",
   "update.check": "Check for updates",
   "update.installing": "Starting the installer…",
   "update.installFailed": "Could not start the installer. Try again.",

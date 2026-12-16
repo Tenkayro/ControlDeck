@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -19,15 +20,15 @@ public sealed record ActionItem(ActionDefinition Definition, Symbol Symbol, IRel
 {
     public string Name => Definition.Name;
 }
-public sealed record ActionGroup(string Name, Symbol Symbol, ActionItem[] Items);
-public sealed record TileViewModel(int Index, string Label, string Name, Symbol Symbol, bool HasIcon, BitmapImage? Image,
-    Brush Background, Brush Foreground, bool Selected, bool HasContent, IRelayCommand Select,
+public sealed record ActionGroup(string Name, Symbol Symbol, ActionItem[] Items, bool Expanded);
+public sealed record TileViewModel(int Index, string PageId, string Label, string Name, Symbol Symbol, BitmapImage? Image,
+    Brush? Background, Brush? Foreground, bool Selected, bool HasContent, IRelayCommand Select,
     IRelayCommand Left, IRelayCommand Right, IRelayCommand Up, IRelayCommand Down)
 {
     public bool HasImage => Image is not null;
-    public Visibility ShowSymbol => HasIcon && !HasImage ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowSymbol => HasContent && !HasImage ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ShowImage => HasImage ? Visibility.Visible : Visibility.Collapsed;
-    public Brush Outline => Selected ? (Brush)Application.Current.Resources["DeckAccent"] : new SolidColorBrush(Colors.Transparent);
+    public Visibility ShowSelection => Selected ? Visibility.Visible : Visibility.Collapsed;
 }
 
 internal interface IEditorDialogs
@@ -48,7 +49,7 @@ public sealed partial class EditorViewModel : ObservableObject
     private DeckProfile profile = null!;
     private DeckPage page = null!;
     private int index;
-    private bool loading;
+    private bool loading = true;
     private bool dirty;
     private string? draftImage;
     private string? unmatchedIcon;
@@ -57,7 +58,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial DeckChoice[] Pages { get; set; }
     [ObservableProperty] public partial DeckChoice? SelectedProfile { get; set; }
     [ObservableProperty] public partial DeckChoice? SelectedPage { get; set; }
-    [ObservableProperty] public partial TileViewModel[] Tiles { get; set; }
+    [ObservableProperty] public partial ObservableCollection<TileViewModel> Tiles { get; set; }
     [ObservableProperty] public partial string TileCountLabel { get; set; } = "";
     [ObservableProperty] public partial int[] Screens { get; set; } = [];
     [ObservableProperty] public partial int SelectedScreen { get; set; } = -1;
@@ -110,14 +111,14 @@ public sealed partial class EditorViewModel : ObservableObject
     partial void OnSearchChanged(string value) => BuildLibrary();
     partial void OnLabelChanged(string value) => MarkDirty();
     partial void OnKeyColorChanged(Color value) => MarkDirty();
-    partial void OnArgumentChanged(string value) => MarkDirty();
+    partial void OnArgumentChanged(string value) => MarkDirty(preview: false);
 
     partial void OnSelectedIconChanged(IconChoice? value)
     {
         if (loading) return;
         draftImage = null;
         unmatchedIcon = null;
-        MarkDirty();
+        MarkDirty(imageChanged: true);
     }
 
     partial void OnSelectedProfileChanged(DeckChoice? oldValue, DeckChoice? newValue)
@@ -186,22 +187,24 @@ public sealed partial class EditorViewModel : ObservableObject
         var screen = index / DeckPage.TilesPerScreen;
         RestoreSelection(() => SelectedScreen = screen);
         var start = screen * DeckPage.TilesPerScreen;
-        Tiles = page.Keys.Skip(start).Take(DeckPage.TilesPerScreen).Select((key, position) =>
-        {
-            var slot = start + position;
-            var title = ActionCatalog.Label(key);
-            var custom = key != new DeckKey();
-            var color = ThemeColors.KeyColor(key.Color);
-            var icon = ActionCatalog.IconId(key);
-            var image = EditorImages.Read(key.Image);
-            return new TileViewModel(slot, title, Strings.Format("deck.keyDescription", slot + 1,
-                title.Length == 0 ? Strings.Get("deck.empty") : title), ParseSymbol(icon), icon is not null, image,
-                new SolidColorBrush(color), ThemeColors.UseDarkForeground(color) ? new SolidColorBrush(Colors.Black) : new SolidColorBrush(Colors.White),
-                slot == index, custom, new RelayCommand(() => SelectKey(slot)),
-                MoveCommand(slot, slot % DeckPage.Columns > 0 ? slot - 1 : -1),
-                MoveCommand(slot, slot % DeckPage.Columns < DeckPage.Columns - 1 ? slot + 1 : -1),
-                MoveCommand(slot, slot - DeckPage.Columns), MoveCommand(slot, slot + DeckPage.Columns));
-        }).ToArray();
+        Tiles = new(page.Keys.Skip(start).Take(DeckPage.TilesPerScreen)
+            .Select((key, position) => CreateTile(start + position, key, EditorImages.Read(key.Image))));
+    }
+
+    private TileViewModel CreateTile(int slot, DeckKey key, BitmapImage? image)
+    {
+        var title = ActionCatalog.Label(key);
+        var custom = key != new DeckKey();
+        var color = ThemeColors.KeyColor(key.Color);
+        var hasColor = color != ThemeColors.KeyColor(null);
+        return new(slot, page.Id, title, Strings.Format("deck.keyDescription", slot + 1,
+            title.Length == 0 ? Strings.Get("deck.empty") : title), ParseSymbol(ActionCatalog.IconId(key)), image,
+            hasColor ? new SolidColorBrush(color) : null,
+            hasColor ? new SolidColorBrush(ThemeColors.UseDarkForeground(color) ? Colors.Black : Colors.White) : null,
+            slot == index, custom, new RelayCommand(() => SelectKey(slot)),
+            MoveCommand(slot, slot % DeckPage.Columns > 0 ? slot - 1 : -1),
+            MoveCommand(slot, slot % DeckPage.Columns < DeckPage.Columns - 1 ? slot + 1 : -1),
+            MoveCommand(slot, slot - DeckPage.Columns), MoveCommand(slot, slot + DeckPage.Columns));
     }
 
     private IRelayCommand MoveCommand(int from, int to) => new RelayCommand(() => Move(from, to), () => IsTile(to));
@@ -232,10 +235,14 @@ public sealed partial class EditorViewModel : ObservableObject
         loading = false;
     }
 
-    private void MarkDirty()
+    private void MarkDirty(bool preview = true, bool imageChanged = false)
     {
         if (loading) return;
         CanApply = dirty = true;
+        if (!preview) return;
+        var position = index % DeckPage.TilesPerScreen;
+        var image = imageChanged ? EditorImages.Read(draftImage) : Tiles[position].Image;
+        Tiles[position] = CreateTile(index, DraftKey(), image);
     }
 
     private void SelectKey(int slot)
@@ -267,7 +274,7 @@ public sealed partial class EditorViewModel : ObservableObject
             draftImage = await EditorImages.Import(path);
             RestoreSelection(() => SelectedIcon = null);
             unmatchedIcon = null;
-            MarkDirty();
+            MarkDirty(imageChanged: true);
         }
         catch (Exception error)
         {
@@ -296,16 +303,18 @@ public sealed partial class EditorViewModel : ObservableObject
     private bool SaveDraft()
     {
         if (!dirty) return true;
-        var key = page.Keys[index] with
-        {
-            Label = Label.Trim(), Icon = SelectedIcon?.Id ?? unmatchedIcon ?? "",
-            Argument = Argument.Trim(), Image = draftImage, Color = $"#{KeyColor.R:X2}{KeyColor.G:X2}{KeyColor.B:X2}"
-        };
+        var key = DraftKey();
         if (!UpdateKeys(keys => keys[index] = key)) return false;
         dirty = CanApply = false;
         CanClear = key != new DeckKey();
         return true;
     }
+
+    private DeckKey DraftKey() => page.Keys[index] with
+    {
+        Label = Label.Trim(), Icon = SelectedIcon?.Id ?? unmatchedIcon ?? "",
+        Argument = Argument.Trim(), Image = draftImage, Color = $"#{KeyColor.R:X2}{KeyColor.G:X2}{KeyColor.B:X2}"
+    };
 
     internal void Assign(int slot, ActionDefinition action)
     {
@@ -373,7 +382,7 @@ public sealed partial class EditorViewModel : ObservableObject
             if (DeckServer.ConfigurationMessage(new(Guid.Empty.ToString("N"), values)).Length > DeckServer.MaxConfigurationBytes)
                 throw new LocalizedError("error.deckSize");
             store.Update(data => data with { Profiles = values });
-            EditStatus = Strings.Get("deck.saved");
+            EditStatus = "";
             return true;
         }
         catch (Exception error)
@@ -396,7 +405,8 @@ public sealed partial class EditorViewModel : ObservableObject
                 "obs" => Symbol.Video,
                 "audio" => Symbol.Speaker2,
                 _ => Symbol.Window
-            }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new RelayCommand(() => Assign(index, item)))).ToArray()))
+            }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new RelayCommand(() => Assign(index, item)))).ToArray(),
+                filter.Length > 0 || group.Key == "obs"))
             .ToArray();
         HasNoActions = Groups.Length == 0;
     }

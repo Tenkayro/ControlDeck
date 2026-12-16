@@ -46,6 +46,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,12 +73,12 @@ import kotlinx.coroutines.launch
 
 private val dark = darkColorScheme(
     primary = Color(0xFF78E0C1), onPrimary = Color(0xFF0C3129),
-    background = Color(0xFF202020), onBackground = Color(0xFFF4F4F4),
-    surface = Color(0xFF2C2C2C), onSurface = Color(0xFFF4F4F4),
-    surfaceVariant = Color(0xFF333333), onSurfaceVariant = Color(0xFFC5C5C5),
-    surfaceContainerLowest = Color(0xFF1C1C1C), surfaceContainerLow = Color(0xFF242424),
-    surfaceContainer = Color(0xFF2C2C2C), surfaceContainerHigh = Color(0xFF303030),
-    surfaceContainerHighest = Color(0xFF373737), outline = Color(0xFF777777), outlineVariant = Color(0xFF414141),
+    background = Color.Black, onBackground = Color(0xFFF4F4F4),
+    surface = Color(0xFF15171A), onSurface = Color(0xFFF4F4F4),
+    surfaceVariant = Color(0xFF24272B), onSurfaceVariant = Color(0xFFBFC3CA),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0D0E10),
+    surfaceContainer = Color(0xFF15171A), surfaceContainerHigh = Color(0xFF1B1E22),
+    surfaceContainerHighest = Color(0xFF24272B), outline = Color(0xFF777E88), outlineVariant = Color(0xFF383C42),
 )
 private val light = lightColorScheme(
     primary = Color(0xFF126F59), onPrimary = Color.White,
@@ -93,10 +94,16 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     val preferences by connection.preferences.collectAsStateWithLifecycle()
     val selection by connection.selection.collectAsStateWithLifecycle()
     val message by connection.message.collectAsStateWithLifecycle()
+    val update by updates.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var dialog by remember { mutableStateOf("") }
+    var dialog by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(preferences.keepAwake) { keepAwake(preferences.keepAwake) }
+    LaunchedEffect(update.version, dialog) {
+        val version = update.version ?: return@LaunchedEffect
+        if (dialog == "updates") updates.acknowledgeNotice(version)
+        else if (dialog.isEmpty() && updates.acknowledgeNotice(version)) dialog = "updateNotice"
+    }
     LaunchedEffect(message) {
         message?.let {
             snackbar.showSnackbar(it, withDismissAction = true)
@@ -122,8 +129,8 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (profile != null && selectedPage != null) {
@@ -172,7 +179,10 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
 
         when (dialog) {
             "settings" -> SettingsDialog(preferences, connection.address, connection::setPreferences, { dialog = it })
-            "updates" -> UpdatesDialog(updates, installUpdate) { dialog = "settings" }
+            "updates", "updateNotice" -> {
+                val automatic = dialog == "updateNotice"
+                UpdatesDialog(update, automatic, updates::check, installUpdate) { dialog = if (automatic) "" else "settings" }
+            }
             "pair" -> PairDialog(deck.connection, scan, connection::pair) { dialog = "" }
             "accent" -> AccentDialog(preferences, { connection.setPreferences(preferences.copy(accent = it)) }) { dialog = "settings" }
             "address" -> AddressDialog(connection.address.orEmpty(), connection::updateAddress) { dialog = "settings" }
@@ -234,9 +244,9 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
 private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (Int) -> Unit) {
     val enabled = settled && deck.connection == Connection.ONLINE && !deck.pending
     val level = deck.states["audio.level"]?.toIntOrNull()
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         repeat(DECK_ROWS) { row ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 repeat(DECK_COLUMNS) { column ->
                     val index = row * DECK_COLUMNS + column
                     val tile = page.keys.getOrNull(index)
@@ -253,7 +263,8 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (
 private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
     val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
-    val fill = if (!hasContent || key.color.equals("#2A353D", ignoreCase = true)) colors.surface else remember(key.color, colors.surface) {
+    val fill = if (!hasContent) colors.surfaceContainerLowest else if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
+    else remember(key.color, colors.surface) {
         runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(colors.surface)
     }
     val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
@@ -272,13 +283,13 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
         "unavailable" -> tr("status.unavailable")
         else -> level?.let { tr("status.percent", it) } ?: state.trimEnd('%', ' ').trim().toIntOrNull()?.let { tr("status.percent", it) }.orEmpty()
     }
-    val shape = RoundedCornerShape(5.dp)
+    val shape = RoundedCornerShape(7.dp)
     Box(
         modifier.clip(shape).background(fill).border(if (active) 2.dp else 1.dp, outline, shape)
             .clickable(enabled = enabled && state != "unavailable", role = Role.Button, onClick = press).padding(3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val bitmap = remember(key.image) {
                 key.image?.let {
                     runCatching {
@@ -287,8 +298,8 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
                     }.getOrNull()
                 }
             }
-            if (bitmap != null) Image(bitmap, null, Modifier.size(24.dp))
-            else if (hasContent) FluentIcon(key.iconId ?: "Grid", textColor, size = 23.sp)
+            if (bitmap != null) Image(bitmap, null, Modifier.size(28.dp))
+            else if (hasContent) FluentIcon(key.iconId ?: "Grid", textColor, size = 27.sp)
             if (key.label.isNotEmpty())
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

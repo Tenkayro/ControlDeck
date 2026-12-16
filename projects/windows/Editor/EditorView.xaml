@@ -4,6 +4,21 @@
              xmlns:loc="using:ControlDeck.Localization" xmlns:icons="using:FluentIcons.WinUI"
              xmlns:vm="using:ControlDeck.Editor">
   <UserControl.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Dark">
+        <SolidColorBrush x:Key="TileFill" Color="#15171A" />
+        <SolidColorBrush x:Key="TileStroke" Color="#383C42" />
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Light">
+        <SolidColorBrush x:Key="TileFill" Color="#F2F3F5" />
+        <SolidColorBrush x:Key="TileStroke" Color="#C6CAD0" />
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="HighContrast">
+        <SolidColorBrush x:Key="TileFill" Color="{ThemeResource SystemColorWindowColor}" />
+        <SolidColorBrush x:Key="TileStroke" Color="{ThemeResource SystemColorWindowTextColor}" />
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
     <vm:VisibleConverter x:Key="Visible" />
     <Style x:Key="ActionRow" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
@@ -13,37 +28,39 @@
       <Setter Property="Padding" Value="8,5" />
       <Setter Property="MinHeight" Value="32" />
     </Style>
-    <DataTemplate x:Key="TileTemplate" x:DataType="vm:TileViewModel">
-      <Button Command="{x:Bind Select}" CanDrag="{x:Bind HasContent}" DragStarting="DragKey"
-              AllowDrop="True" DragOver="KeyDragOver" Drop="KeyDrop" AutomationProperties.Name="{x:Bind Name}"
-              ToolTipService.ToolTip="{x:Bind Name}" BorderBrush="{x:Bind Outline}" BorderThickness="2"
-              CornerRadius="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="5">
+    <DataTemplate x:Key="TileTemplate">
+      <Button Command="{Binding Select}" AutomationProperties.Name="{Binding Name}" ToolTipService.ToolTip="{Binding Name}"
+              Background="Transparent" BorderThickness="0" CornerRadius="9"
+              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="2">
         <Button.ContextFlyout>
-          <MenuFlyout>
-            <MenuFlyoutItem Text="{loc:Text Key=deck.left}" Command="{x:Bind Left}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowLeft" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-            <MenuFlyoutItem Text="{loc:Text Key=deck.right}" Command="{x:Bind Right}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowRight" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-            <MenuFlyoutItem Text="{loc:Text Key=deck.up}" Command="{x:Bind Up}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowUp" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-            <MenuFlyoutItem Text="{loc:Text Key=deck.down}" Command="{x:Bind Down}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowDown" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+          <MenuFlyout Opening="KeyMenuOpening">
+            <MenuFlyoutItem Text="{loc:Text Key=deck.left}" Command="{Binding Left}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowLeft" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem Text="{loc:Text Key=deck.right}" Command="{Binding Right}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowRight" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem Text="{loc:Text Key=deck.up}" Command="{Binding Up}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowUp" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem Text="{loc:Text Key=deck.down}" Command="{Binding Down}"><MenuFlyoutItem.Icon><icons:SymbolIcon Symbol="ArrowDown" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
           </MenuFlyout>
         </Button.ContextFlyout>
-        <Grid>
-          <Border Background="{x:Bind Background}" Visibility="{x:Bind HasContent, Converter={StaticResource Visible}}"
-                  CornerRadius="4" Margin="-4" />
-          <StackPanel VerticalAlignment="Center" Spacing="5">
-            <Image Source="{x:Bind Image}" Visibility="{x:Bind ShowImage}" Width="25" Height="25" />
-            <icons:SymbolIcon Symbol="{x:Bind Symbol}" FontSize="23" Visibility="{x:Bind ShowSymbol}"
-                              Foreground="{x:Bind Foreground}" HorizontalAlignment="Center" />
-            <TextBlock Text="{x:Bind Label}" Foreground="{x:Bind Foreground}" TextAlignment="Center"
-                       FontSize="12" TextTrimming="CharacterEllipsis" />
+        <Grid IsHitTestVisible="False">
+          <Border Background="{ThemeResource TileFill}" CornerRadius="7" />
+          <Border Background="{Binding Background}" CornerRadius="7" />
+          <Border BorderBrush="{ThemeResource TileStroke}" BorderThickness="1" CornerRadius="7" />
+          <Border BorderBrush="{StaticResource DeckAccent}" BorderThickness="2" CornerRadius="7"
+                  Visibility="{Binding ShowSelection}" />
+          <StackPanel VerticalAlignment="Center" Spacing="4" Padding="5,0">
+            <Image Source="{Binding Image}" Visibility="{Binding ShowImage}" Width="30" Height="30" />
+            <icons:SymbolIcon Symbol="{Binding Symbol}" FontSize="28" Visibility="{Binding ShowSymbol}"
+                              Foreground="{Binding Foreground, TargetNullValue={ThemeResource TextFillColorPrimaryBrush}}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Label}" Foreground="{Binding Foreground, TargetNullValue={ThemeResource TextFillColorPrimaryBrush}}"
+                       TextAlignment="Center" FontSize="11" MaxLines="1" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Grid>
       </Button>
     </DataTemplate>
+    </ResourceDictionary>
   </UserControl.Resources>
-  <Grid Padding="16,8,18,14" ColumnDefinitions="232,*" RowDefinitions="Auto,*,Auto" ColumnSpacing="16" RowSpacing="12">
-    <TextBlock Text="{loc:Text Key=nav.deck}" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-    <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="12">
+  <Grid ColumnDefinitions="*,244" RowDefinitions="Auto,*,Auto">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Margin="24,15,24,12" MaxWidth="600">
       <StackPanel Spacing="4">
         <TextBlock Text="{loc:Text Key=deck.profile}" Style="{StaticResource CaptionTextBlockStyle}" />
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
@@ -80,21 +97,21 @@
       </StackPanel>
     </Grid>
 
-    <Border Grid.Row="1" Grid.RowSpan="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
-      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
-        <TextBlock Text="{loc:Text Key=deck.actions}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="3,0,0,0" />
-        <AutoSuggestBox Grid.Row="1" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{loc:Text Key=deck.search}"
+    <Border Grid.Column="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Padding="12,15,12,10">
+      <Grid RowDefinitions="Auto,*" RowSpacing="10">
+        <AutoSuggestBox Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{loc:Text Key=deck.search}"
                         AutomationProperties.Name="{loc:Text Key=deck.search}" UpdateTextOnSelect="False">
           <AutoSuggestBox.QueryIcon><icons:SymbolIcon Symbol="Search" /></AutoSuggestBox.QueryIcon>
         </AutoSuggestBox>
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="5">
             <TextBlock Text="{loc:Text Key=deck.noActions}" Visibility="{Binding HasNoActions, Converter={StaticResource Visible}}" />
             <ItemsControl ItemsSource="{Binding Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ActionGroup">
-                  <Expander IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,5">
+                  <Expander IsExpanded="{x:Bind Expanded}" Background="Transparent" BorderThickness="0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,4">
                     <Expander.Header>
                       <StackPanel Orientation="Horizontal" Spacing="7">
                         <icons:SymbolIcon Symbol="{x:Bind Symbol}" FontSize="16" Foreground="{StaticResource DeckAccent}" />
@@ -104,8 +121,8 @@
                     <ItemsControl ItemsSource="{x:Bind Items}" Margin="-10,-7">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ActionItem">
-                          <Button Style="{StaticResource ActionRow}" Command="{x:Bind Assign}" CanDrag="True"
-                                  DragStarting="DragAction" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{loc:Text Key=deck.assignHint}">
+                          <Button Style="{StaticResource ActionRow}" Command="{x:Bind Assign}"
+                                  AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{loc:Text Key=deck.assignHint}">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                               <icons:SymbolIcon Symbol="{x:Bind Symbol}" FontSize="16" />
                               <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
@@ -123,9 +140,15 @@
       </Grid>
     </Border>
 
-    <ScrollViewer Grid.Column="1" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="12">
-        <StackPanel Orientation="Horizontal" Spacing="8">
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="24,5,24,12" MaxWidth="600" Spacing="14">
+        <ItemsRepeater ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource TileTemplate}" MaxWidth="486">
+          <ItemsRepeater.Layout>
+            <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="5" MinItemWidth="1" MinItemHeight="88"
+                               MinRowSpacing="8" MinColumnSpacing="8" ItemsStretch="Fill" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
           <Button Content="{Binding TileCountLabel}" Command="{Binding ResizePageCommand}"
                   AutomationProperties.Name="{loc:Text Key=deck.tileCount}" />
           <TextBlock Text="{loc:Text Key=deck.screen}" VerticalAlignment="Center"
@@ -134,18 +157,7 @@
                     AutomationProperties.Name="{loc:Text Key=deck.screen}" MinWidth="64"
                     Visibility="{Binding HasMultipleScreens, Converter={StaticResource Visible}}" />
         </StackPanel>
-        <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1" CornerRadius="8" Padding="8">
-          <ItemsRepeater ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource TileTemplate}">
-            <ItemsRepeater.Layout>
-              <UniformGridLayout Orientation="Horizontal" MaximumRowsOrColumns="5" MinItemWidth="1" MinItemHeight="93"
-                                 MinRowSpacing="7" MinColumnSpacing="7" ItemsStretch="Fill" />
-            </ItemsRepeater.Layout>
-          </ItemsRepeater>
-        </Border>
-
-        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1" CornerRadius="8" Padding="13">
+        <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
               <TextBlock Text="{Binding KeyTitle}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
@@ -203,7 +215,7 @@
       </StackPanel>
     </ScrollViewer>
 
-    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="7">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="7" Margin="24,0,24,10">
       <TextBlock Text="{Binding EditStatus}" TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
         <icons:SymbolIcon Symbol="PlugConnected" Foreground="{StaticResource DeckAccent}" FontSize="14" />

@@ -33,8 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.controldeck.mobile.localization.tr
-import com.controldeck.mobile.updates.AppUpdates
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.controldeck.mobile.updates.UpdateStatus
 import java.util.Locale
 
 private val accentPattern = Regex("#[0-9a-fA-F]{6}")
@@ -69,17 +68,16 @@ internal fun SettingsDialog(preferences: LocalPreferences, address: String?, cha
 }
 
 @Composable
-internal fun UpdatesDialog(updates: AppUpdates, install: () -> Unit, dismiss: () -> Unit) {
-    val status by updates.status.collectAsStateWithLifecycle()
+internal fun UpdatesDialog(status: UpdateStatus, automatic: Boolean, check: () -> Unit, install: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(tr("update.title")) },
+        title = { Text(tr(if (automatic) "update.notice" else "update.title")) },
         text = { Text(status.message) },
         confirmButton = {
-            if (status.available) TextButton(onClick = install) { Text(tr("update.install")) }
-            else TextButton(onClick = updates::check, enabled = !status.busy) { Text(tr("update.check")) }
+            if (status.version != null) TextButton(onClick = install, enabled = !status.busy) { Text(tr("update.install")) }
+            else TextButton(onClick = check, enabled = !status.busy) { Text(tr("update.check")) }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(tr("app.close")) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(tr(if (automatic && !status.busy) "update.later" else "app.close")) } },
     )
 }
 
