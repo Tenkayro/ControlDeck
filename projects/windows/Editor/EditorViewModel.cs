@@ -74,6 +74,11 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial string Argument { get; set; }
     [ObservableProperty] public partial string ArgumentHint { get; set; }
     [ObservableProperty] public partial bool HasArgument { get; set; }
+    [ObservableProperty] public partial DeckChoice[] NavigationTargets { get; set; } = [];
+    [ObservableProperty] public partial DeckChoice? SelectedNavigationTarget { get; set; }
+    [ObservableProperty] public partial string NavigationTargetLabel { get; set; } = "";
+    [ObservableProperty] public partial bool HasNavigationTarget { get; set; }
+    [ObservableProperty] public partial bool CanOpenFolder { get; set; }
     [ObservableProperty] public partial bool HasObsOptions { get; set; }
     [ObservableProperty] public partial bool Multiline { get; set; }
     [ObservableProperty] public partial bool CanBrowseFile { get; set; }
@@ -115,6 +120,13 @@ public sealed partial class EditorViewModel : ObservableObject
     partial void OnLabelChanged(string value) => MarkDirty();
     partial void OnKeyColorChanged(Color value) => MarkDirty();
     partial void OnArgumentChanged(string value) => MarkDirty(preview: false);
+
+    partial void OnSelectedNavigationTargetChanged(DeckChoice? value)
+    {
+        if (loading || value is null) return;
+        Argument = value.Id;
+        CanOpenFolder = page.Keys[index].Action == NavigationActions.Folder;
+    }
 
     partial void OnSelectedIconChanged(IconChoice? value)
     {
@@ -162,10 +174,11 @@ public sealed partial class EditorViewModel : ObservableObject
         var all = store.Data.Profiles;
         var previousPage = page?.Id;
         profile = Array.Find(all, item => item.Id == profileId) ?? all[0];
-        page = Array.Find(profile.Pages, item => item.Id == pageId) ?? profile.Pages[0];
+        page = Array.Find(profile.Pages, item => item.Id == pageId) ?? profile.Pages.First(item => !item.IsFolder);
         index = previousPage == page.Id ? Math.Min(index, page.Keys.Length - 1) : 0;
         Profiles = all.Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray();
-        Pages = profile.Pages.Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray();
+        Pages = profile.Pages.Select(item => new DeckChoice(item.Id,
+            item.IsFolder ? Strings.Format("nav.folderChoice", item.DisplayName) : item.DisplayName)).ToArray();
         SelectedProfile = Profiles.First(item => item.Id == profile.Id);
         SelectedPage = Pages.First(item => item.Id == page.Id);
         loading = false;
@@ -196,7 +209,8 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private TileViewModel CreateTile(int slot, DeckKey key, BitmapImage? image)
     {
-        var title = ActionCatalog.Label(key);
+        var title = ActionCatalog.Label(key, key.Action == NavigationActions.Folder
+            ? NavigationActions.FindFolder(profile, key.Argument)?.DisplayName : null);
         var custom = key != new DeckKey();
         var color = ThemeColors.KeyColor(key.Color);
         var hasColor = color != ThemeColors.KeyColor(null);
@@ -230,6 +244,27 @@ public sealed partial class EditorViewModel : ObservableObject
         ArgumentHint = definition?.ArgumentHint ?? "";
         HasObsOptions = ObsActionOptions.For(key.Action).Length > 0;
         HasArgument = definition?.HasArgument == true && !HasObsOptions;
+        HasNavigationTarget = NavigationActions.HasTarget(key.Action);
+        NavigationTargetLabel = key.Action switch
+        {
+            NavigationActions.Folder => Strings.Get("nav.targetFolder"),
+            NavigationActions.Profile => Strings.Get("nav.targetProfile"),
+            NavigationActions.GoTo => Strings.Get("nav.targetPage"),
+            _ => ""
+        };
+        NavigationTargets = key.Action switch
+        {
+            NavigationActions.Folder => profile.Pages.Where(item => item.IsFolder && item.Id != page.Id)
+                .Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray(),
+            NavigationActions.Profile => Profiles,
+            NavigationActions.GoTo => profile.Pages.Where(item => !item.IsFolder)
+                .SelectMany(item => Enumerable.Range(0, item.ScreenCount)
+                    .Select(screen => new DeckChoice(item.ScreenId(screen), item.ScreenName(screen)))).ToArray(),
+            _ => []
+        };
+        SelectedNavigationTarget = NavigationTargets.FirstOrDefault(item => item.Id == key.Argument);
+        CanOpenFolder = key.Action == NavigationActions.Folder &&
+            NavigationActions.FindFolder(profile, key.Argument) is not null;
         Multiline = key.Action == "system.macro";
         CanBrowseFile = key.Action is "system.program" or "system.file";
         CanBrowseFolder = key.Action == "system.file";
@@ -329,11 +364,36 @@ public sealed partial class EditorViewModel : ObservableObject
         Argument = Argument.Trim(), Image = draftImage, Color = $"#{KeyColor.R:X2}{KeyColor.G:X2}{KeyColor.B:X2}"
     };
 
-    internal void Assign(int slot, ActionDefinition action)
+    [RelayCommand]
+    private void OpenFolder()
     {
-        if (!IsTile(slot) || !SaveDraft() || !UpdateKeys(keys => keys[slot] = keys[slot] with
-            { Action = action.Id, Argument = keys[slot].Action == action.Id ? keys[slot].Argument : "" })) return;
+        if (NavigationActions.FindFolder(profile, Argument) is { } folder && SaveDraft())
+            Navigate(profile.Id, folder.Id);
+    }
+
+    internal async Task Assign(int slot, ActionDefinition action)
+    {
+        if (!IsTile(slot) || !SaveDraft()) return;
+
+        var key = page.Keys[slot];
+        var argument = key.Action == action.Id ? key.Argument : "";
+        DeckPage? folder = null;
+        if (action.Id == NavigationActions.Folder && NavigationActions.FindFolder(profile, argument) is null)
+        {
+            var sourcePage = page.Id;
+            if (await dialogs.Name(Strings.Get("nav.newFolder"), "") is not { } name ||
+                page.Id != sourcePage || !IsTile(slot)) return;
+            folder = DeckPage.Create(name) with { IsFolder = true };
+            argument = folder.Id;
+        }
+
+        if (!UpdateKeys(keys => keys[slot] = keys[slot] with { Action = action.Id, Argument = argument }, folder)) return;
         index = slot;
+        if (folder is not null)
+        {
+            Navigate(profile.Id, page.Id);
+            return;
+        }
         RefreshTiles();
         LoadDraft();
     }
@@ -347,19 +407,21 @@ public sealed partial class EditorViewModel : ObservableObject
         LoadDraft();
     }
 
-    private bool UpdateKeys(Action<DeckKey[]> edit)
+    private bool UpdateKeys(Action<DeckKey[]> edit, DeckPage? addedPage = null)
     {
         var keys = (DeckKey[])page.Keys.Clone();
         edit(keys);
-        if (!SaveKeys(keys)) return false;
+        if (!SaveKeys(keys, addedPage)) return false;
         RefreshTiles();
         return true;
     }
 
-    private bool SaveKeys(DeckKey[] keys)
+    private bool SaveKeys(DeckKey[] keys, DeckPage? addedPage = null)
     {
         var updated = page with { Keys = keys };
-        var newProfile = profile with { Pages = profile.Pages.Select(item => item.Id == page.Id ? updated : item).ToArray() };
+        var pages = profile.Pages.Select(item => item.Id == page.Id ? updated : item);
+        if (addedPage is not null) pages = pages.Append(addedPage);
+        var newProfile = profile with { Pages = pages.ToArray() };
         if (!SaveProfiles(store.Data.Profiles.Select(item => item.Id == profile.Id ? newProfile : item).ToArray()))
             return false;
         profile = newProfile;
@@ -418,8 +480,9 @@ public sealed partial class EditorViewModel : ObservableObject
                 "obs" => Symbol.Video,
                 "discord" => Symbol.Chat,
                 "audio" => Symbol.Speaker2,
+                "navigation" => Symbol.FolderOpen,
                 _ => Symbol.Window
-            }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new RelayCommand(() => Assign(index, item)))).ToArray(),
+            }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new AsyncRelayCommand(() => Assign(index, item)))).ToArray(),
                 filter.Length > 0 || group.Key == "obs"))
             .ToArray();
         HasNoActions = Groups.Length == 0;
@@ -435,7 +498,8 @@ public sealed partial class EditorViewModel : ObservableObject
     private async Task EditCollection(bool isProfile, string operation)
     {
         var all = store.Data.Profiles;
-        if (operation == "delete" && (isProfile ? all.Length : profile.Pages.Length) <= 1) return;
+        if (operation == "delete" && (isProfile ? all.Length <= 1 :
+            !page.IsFolder && profile.Pages.Count(item => !item.IsFolder) <= 1)) return;
         if (!SaveDraft()) return;
         all = store.Data.Profiles;
         var current = isProfile ? profile.DisplayName : page.DisplayName;

@@ -16,10 +16,18 @@ data class DeckKey(
     val image: String? = null,
     val state: String = "",
     val iconId: String? = null,
-)
+    val target: String? = null,
+) {
+    val isNavigation get() = action.startsWith("nav.")
+}
 
 data class DeckPage(val id: String, val name: String, val keys: List<DeckKey>)
-data class DeckProfile(val id: String, val name: String, val pages: List<DeckPage>)
+data class DeckProfile(
+    val id: String,
+    val name: String,
+    val pages: List<DeckPage>,
+    val folders: Map<String, List<DeckPage>> = emptyMap(),
+)
 
 data class Configuration(val revision: String, val profiles: List<DeckProfile>) {
     companion object {
@@ -27,26 +35,32 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>) 
             if (json.getInt("protocol") != 1) throw UnsupportedDeckProtocol()
             return Configuration(json.getString("revision"), json.getJSONArray("profiles").objects { profile ->
                 val profileName = Strings.lookup(profile.optString("nameKey")) ?: profile.getString("name")
-                DeckProfile(profile.getString("id"), profileName, profile.getJSONArray("pages").objects { page ->
-                    val pageKey = page.optString("nameKey")
-                    val pageName = if (Strings.lookup(pageKey) != null) tr(pageKey, 1) else page.getString("name")
-                    val capacity = DECK_COLUMNS * DECK_ROWS
-                    val tileCount = page.optInt("tileCount", capacity)
-                    require(tileCount in 1..capacity)
-                    DeckPage(page.getString("id"), pageName, page.getJSONArray("keys").objects { key ->
-                        DeckKey(
-                            action = key.getString("action"),
-                            label = Strings.lookup(key.optString("labelKey")) ?: key.getString("label"),
-                            icon = key.getString("icon"),
-                            color = key.getString("color"),
-                            image = if (key.isNull("image")) null else key.getString("image"),
-                            state = key.getString("state"),
-                            iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
-                        )
-                    }.also { require(it.size == capacity) }.take(tileCount))
-                }.also { require(it.isNotEmpty()) })
+                val folders = profile.optJSONArray("folders")?.objects { folder ->
+                    folder.getString("id") to readPages(folder.getJSONArray("pages"))
+                }.orEmpty().toMap()
+                DeckProfile(profile.getString("id"), profileName, readPages(profile.getJSONArray("pages")), folders)
             }.also { require(it.isNotEmpty()) })
         }
+
+        private fun readPages(pages: JSONArray): List<DeckPage> = pages.objects { page ->
+            val pageKey = page.optString("nameKey")
+            val pageName = if (Strings.lookup(pageKey) != null) tr(pageKey, 1) else page.getString("name")
+            val capacity = DECK_COLUMNS * DECK_ROWS
+            val tileCount = page.optInt("tileCount", capacity)
+            require(tileCount in 1..capacity)
+            DeckPage(page.getString("id"), pageName, page.getJSONArray("keys").objects { key ->
+                DeckKey(
+                    action = key.getString("action"),
+                    label = Strings.lookup(key.optString("labelKey")) ?: key.getString("label"),
+                    icon = key.getString("icon"),
+                    color = key.getString("color"),
+                    image = if (key.isNull("image")) null else key.getString("image"),
+                    state = key.getString("state"),
+                    iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
+                    target = if (key.isNull("target")) null else key.getString("target").takeIf { it.isNotBlank() },
+                )
+            }.also { require(it.size == capacity) }.take(tileCount))
+        }.also { require(it.isNotEmpty()) }
 
         private fun <T> JSONArray.objects(read: (JSONObject) -> T): List<T> =
             List(length()) { index -> read(getJSONObject(index)) }

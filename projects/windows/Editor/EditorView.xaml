@@ -199,6 +199,12 @@
             </Grid>
             <Button Content="{loc:Text Key=obs.configure}" Command="{Binding ConfigureObsCommand}"
                     Visibility="{Binding HasObsOptions, Converter={StaticResource Visible}}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding HasNavigationTarget, Converter={StaticResource Visible}}">
+              <ComboBox Header="{Binding NavigationTargetLabel}" ItemsSource="{Binding NavigationTargets}"
+                        SelectedItem="{Binding SelectedNavigationTarget, Mode=TwoWay}" DisplayMemberPath="Name" MinWidth="168" />
+              <Button Content="{loc:Text Key=nav.openFolder}" Command="{Binding OpenFolderCommand}" VerticalAlignment="Bottom"
+                      Visibility="{Binding CanOpenFolder, Converter={StaticResource Visible}}" />
+            </StackPanel>
             <Grid Visibility="{Binding HasArgument, Converter={StaticResource Visible}}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
               <TextBox Text="{Binding Argument, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
                        AcceptsReturn="{Binding Multiline}" MinHeight="32" MaxHeight="76" PlaceholderText="{Binding ArgumentHint}"

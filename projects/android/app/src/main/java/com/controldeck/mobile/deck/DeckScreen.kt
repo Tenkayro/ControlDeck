@@ -2,6 +2,7 @@ package com.controldeck.mobile.deck
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -116,21 +118,72 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         }
     }
     val haptic = LocalHapticFeedback.current
+    val tap = { if (preferences.haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey) }
     val profiles = deck.configuration?.profiles.orEmpty()
     val profile = profiles.firstOrNull { it.id == selection.first } ?: profiles.firstOrNull()
-    val pageIds = remember(profile?.pages) { profile?.pages.orEmpty().map { it.id } }
-    val pager = if (profile == null) null else key(profile.id, pageIds) {
-        rememberPagerState(pageIds.indexOfFirst { it == selection.second }.coerceAtLeast(0)) { pageIds.size }
+    val folders = profile?.folders.orEmpty()
+    var folderPath by rememberSaveable(profile?.id) { mutableStateOf(arrayListOf<String>()) }
+    val activePath = folderPath.takeWhile { it.substringBefore(':') in folders }
+    val folderId = activePath.lastOrNull()?.substringBefore(':')
+    val pages = folderId?.let(folders::get) ?: profile?.pages.orEmpty()
+    val pageIds = remember(pages) { pages.map { it.id } }
+    val initialPage = activePath.lastOrNull() ?: selection.second
+    val pager = if (profile == null) null else key(profile.id, folderId, pageIds) {
+        rememberPagerState(pageIds.indexOf(initialPage).coerceAtLeast(0)) { pageIds.size }
     }
-    val selectedPage = pager?.let { profile?.pages?.getOrNull(it.settledPage) }
+    val selectedPage = pager?.let { pages.getOrNull(it.settledPage) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(pager) {
-        if (pager != null && profile != null) {
-            snapshotFlow { pager.settledPage }.collect { index ->
-                pageIds.getOrNull(index)?.let { connection.select(profile.id, it) }
-            }
+    LaunchedEffect(folders, folderPath) {
+        if (profile != null && activePath.size != folderPath.size) folderPath = ArrayList(activePath)
+    }
+    LaunchedEffect(pager, profile?.id, folderId) {
+        if (pager == null || profile == null) return@LaunchedEffect
+        snapshotFlow { pager.settledPage }.collect { index ->
+            val id = pageIds.getOrNull(index) ?: return@collect
+            if (folderId == null) connection.select(profile.id, id)
+            else if (folderPath.lastOrNull()?.substringBefore(':') == folderId)
+                folderPath = ArrayList(folderPath.dropLast(1) + id)
         }
     }
+    fun back() {
+        folderPath = ArrayList(activePath.dropLast(1))
+    }
+    fun showPage(index: Int) {
+        if (pager != null && index in pages.indices) scope.launch { pager.scrollToPage(index) }
+    }
+    fun showRoot(target: DeckProfile, page: DeckPage) {
+        if (target.id == profile?.id && folderId == null) showPage(pageIds.indexOf(page.id))
+        else {
+            connection.select(target.id, page.id)
+            folderPath = arrayListOf()
+        }
+    }
+    fun navigate(tile: DeckKey) {
+        if (profile == null || pager == null) return
+        val target = tile.target
+        when (tile.action) {
+            "nav.folder" -> {
+                val destination = target?.let(folders::get)?.firstOrNull()
+                if (destination != null) {
+                    val ancestor = activePath.indexOfFirst { it.substringBefore(':') == target }
+                    folderPath = ArrayList(if (ancestor >= 0) activePath.take(ancestor + 1) else activePath + destination.id)
+                    return
+                }
+            }
+            "nav.profile" -> profiles.firstOrNull { it.id == target }?.let {
+                showRoot(it, it.pages.first())
+                return
+            }
+            "nav.goTo" -> profile.pages.firstOrNull { it.id == target }?.let {
+                showRoot(profile, it)
+                return
+            }
+            "nav.previous" -> { showPage(pager.settledPage - 1); return }
+            "nav.next" -> { showPage(pager.settledPage + 1); return }
+        }
+        scope.launch { snackbar.showSnackbar(tr("nav.targetUnavailable")) }
+    }
+    BackHandler(enabled = folderId != null && dialog.isEmpty()) { back() }
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(
@@ -139,18 +192,27 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (profile != null && selectedPage != null) {
-                        Selector(tr("deck.profile"), profile.name, profiles, { it.name }) {
-                            if (it.id != profile.id) connection.select(it.id, it.pages.first().id)
-                        }
-                        if (profile.pages.size > 1)
-                            Selector(tr("deck.page"), selectedPage.name, profile.pages, { it.name }) { page ->
-                                scope.launch { pager.scrollToPage(pageIds.indexOf(page.id)) }
+                        if (folderId != null) {
+                            val label = tr("nav.back")
+                            TextButton(onClick = { tap(); back() }, contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(44.dp).semantics { contentDescription = label }) {
+                                FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.rotate(90f))
                             }
+                        }
+                        Selector(tr("deck.profile"), profile.name, profiles, { it.name }) {
+                            if (it.id != profile.id || folderId != null) showRoot(it, it.pages.first())
+                        }
+                        if (pages.size > 1)
+                            Selector(tr("deck.page"), selectedPage.name, pages, { it.name }) { page ->
+                                showPage(pageIds.indexOf(page.id))
+                            }
+                        else if (folderId != null)
+                            Text(selectedPage.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Text(tr("app.name"), color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
                     }
-                    Spacer(Modifier.weight(1f))
+                    if (folderId == null || pages.size > 1) Spacer(Modifier.weight(1f))
                     Status(deck.connection)
                     val settingsLabel = tr("app.settings")
                     TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
@@ -170,14 +232,18 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                 } else {
                     HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
                         pageSpacing = 8.dp, key = { pageIds[it] }) { screen ->
-                        val page = profile.pages[screen]
-                        DeckGrid(page, deck, !pager.isScrollInProgress, press = { index ->
-                            if (connection.press(profile, page, index, deck.configuration?.revision) && preferences.haptics)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }, beginHold = { index ->
-                            connection.beginHold(profile, page, index, deck.configuration?.revision)?.also {
-                                if (preferences.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val page = pages[screen]
+                        val position = tr("nav.position", screen + 1, pages.size)
+                        DeckGrid(page, deck, !pager.isScrollInProgress, position, press = { index ->
+                            val tile = page.keys[index]
+                            if (tile.isNavigation) {
+                                tap()
+                                navigate(tile)
+                            } else if (connection.press(profile, page, index, deck.configuration?.revision)) {
+                                tap()
                             }
+                        }, beginHold = { index ->
+                            connection.beginHold(profile, page, index, deck.configuration?.revision)?.also { tap() }
                         }, endHold = connection::endHold)
                     }
                     MonitorBar(deck.hardware)
@@ -250,9 +316,9 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
 }
 
 @Composable
-private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (Int) -> Unit,
+private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, press: (Int) -> Unit,
     beginHold: (Int) -> Long?, endHold: (Long) -> Unit) {
-    val online = settled && deck.connection == Connection.ONLINE
+    val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         repeat(DECK_ROWS) { row ->
@@ -264,8 +330,11 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (
                     if (tile == null) Spacer(size)
                     else {
                         val hold = tile.action == "discord.pushToTalk" || tile.action == "discord.pushToMute"
-                        val enabled = online && tile.action.isNotEmpty() && (hold || !deck.pending)
+                        val counter = tile.action == "nav.pageNumber"
+                        val enabled = settled && tile.action.isNotEmpty() && !counter &&
+                            (tile.isNavigation || (online && (hold || !deck.pending)))
                         DeckTile(tile, deck.states[tile.state], level, enabled, size,
+                            position = position.takeIf { counter },
                             beginHold = if (hold) ({ beginHold(index) }) else null, endHold = endHold) { press(index) }
                     }
                 }
@@ -275,7 +344,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, press: (
 }
 
 @Composable
-private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier,
+private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
     beginHold: (() -> Long?)?, endHold: (Long) -> Unit, press: () -> Unit) {
     val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
@@ -305,7 +374,8 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
     val interactive = enabled && state != "unavailable"
     val start by rememberUpdatedState(beginHold)
     val stop by rememberUpdatedState(endHold)
-    val behavior = if (beginHold == null) Modifier.clickable(enabled = interactive, role = Role.Button, onClick = press)
+    val behavior = if (position != null) Modifier
+    else if (beginHold == null) Modifier.clickable(enabled = interactive, role = Role.Button, onClick = press)
     else Modifier.semantics {
         role = Role.Button
         if (!interactive) disabled()
@@ -333,7 +403,9 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
                     }.getOrNull()
                 }
             }
-            if (bitmap != null) Image(bitmap, null, Modifier.size(28.dp))
+            if (position != null)
+                Text(position, color = textColor, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            else if (bitmap != null) Image(bitmap, null, Modifier.size(28.dp))
             else if (hasContent) FluentIcon(key.iconId ?: "Grid", textColor, size = 27.sp)
             if (key.label.isNotEmpty())
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,

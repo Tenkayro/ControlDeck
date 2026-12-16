@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ControlDeck.Deck;
 using ControlDeck.Integrations;
 using ControlDeck.Integrations.Discord;
@@ -164,31 +165,39 @@ internal sealed class DeckServer : IAsyncDisposable
             profile.Id,
             name = profile.DisplayName,
             profile.NameKey,
-            pages = profile.Pages.SelectMany(page => Enumerable.Range(0, page.ScreenCount).Select(screen => new
+            pages = profile.Pages.Where(page => !page.IsFolder).SelectMany(page => WireScreens(profile, page)),
+            folders = profile.Pages.Where(page => page.IsFolder).Select(page => new
             {
-                id = screen == 0 ? page.Id : $"{page.Id}:{screen.ToString(CultureInfo.InvariantCulture)}",
-                name = page.ScreenCount == 1 ? page.DisplayName :
-                    Strings.Format("deck.screenName", page.DisplayName, screen + 1, page.ScreenCount),
-                nameKey = page.ScreenCount == 1 ? page.NameKey : null,
-                tileCount = Math.Min(DeckPage.TilesPerScreen, page.Keys.Length - screen * DeckPage.TilesPerScreen),
-                // Older Android versions expect exactly 15 entries per wire page.
-                keys = Enumerable.Range(screen * DeckPage.TilesPerScreen, DeckPage.TilesPerScreen)
-                    .Select(index => WireKey(index < page.Keys.Length ? page.Keys[index] : EmptyKey))
-            }))
+                page.Id,
+                pages = WireScreens(profile, page)
+            })
         })
     }, LocalStore.Json);
 
-    private static object WireKey(DeckKey key) => new
+    private static IEnumerable<object> WireScreens(DeckProfile profile, DeckPage page) =>
+        Enumerable.Range(0, page.ScreenCount).Select(screen => new
+        {
+            id = page.ScreenId(screen),
+            name = page.ScreenName(screen),
+            nameKey = page.ScreenCount == 1 ? page.NameKey : null,
+            tileCount = Math.Min(DeckPage.TilesPerScreen, page.Keys.Length - screen * DeckPage.TilesPerScreen),
+            // Older Android versions expect exactly 15 entries per wire page.
+            keys = Enumerable.Range(screen * DeckPage.TilesPerScreen, DeckPage.TilesPerScreen)
+                .Select(index => WireKey(index < page.Keys.Length ? page.Keys[index] : EmptyKey, profile))
+        });
+
+    private static WireTile WireKey(DeckKey key, DeckProfile? profile = null)
     {
-        key.Action,
-        label = ActionCatalog.Label(key),
-        labelKey = key.Label.Length == 0 ? ActionCatalog.Find(key.Action)?.LabelKey : null,
-        icon = ActionCatalog.LegacyIcon(key),
-        iconId = ActionCatalog.IconId(key),
-        key.Color,
-        key.Image,
-        state = WireStateId(ActionRuntime.StateId(key))
-    };
+        var folder = key.Action == NavigationActions.Folder ? NavigationActions.FindFolder(profile, key.Argument) : null;
+        return new(key.Action, ActionCatalog.Label(key, folder?.DisplayName),
+            key.Label.Length == 0 && folder is null ? ActionCatalog.Find(key.Action)?.LabelKey : null,
+            ActionCatalog.LegacyIcon(key), ActionCatalog.IconId(key), key.Color, key.Image,
+            WireStateId(ActionRuntime.StateId(key)), NavigationActions.HasTarget(key.Action) ? key.Argument : null);
+    }
+
+    private sealed record WireTile(string Action, string Label, string? LabelKey, string Icon, string? IconId,
+        string Color, string? Image, string State,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Target);
 
     internal static DeckKey? FindKey(DeckProfile profile, string? pageId, int index)
     {

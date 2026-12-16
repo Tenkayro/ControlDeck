@@ -33,4 +33,6 @@ For text and voice tiles, paste the exact channel link copied from Discord. A vo
 
 Use **Tiles** in the Windows editor to set how many tiles a page has. The **Screen** selector shows each group of up to 15 tiles. On your phone, swipe across the deck or use the page picker to move between screens.
 
+Drag **Navigation → Folder** onto a tile and name it. Select **Open folder** to configure its tiles, including nested folders. On Android, the back button returns to the parent screen. The **Navigation** group also has tiles for switching profiles, moving between pages, jumping to a specific page, and showing the current page number.
+
 You can switch profiles from your phone. The Windows app stays in the system tray when you close the editor, so your buttons still work. Both apps support dark and light themes with a custom accent color. When an update is ready, you can install it from **Settings → Updates**.

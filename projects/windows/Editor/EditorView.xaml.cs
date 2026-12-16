@@ -78,7 +78,7 @@ public sealed partial class EditorView : UserControl
         if (dropTarget is not null) dropTarget.Opacity = .65;
     }
 
-    private void FinishDrag(object sender, PointerRoutedEventArgs e)
+    private async void FinishDrag(object sender, PointerRoutedEventArgs e)
     {
         if (e.Pointer.PointerId != dragPointer) return;
         var source = dragSource?.DataContext;
@@ -91,7 +91,7 @@ public sealed partial class EditorView : UserControl
         e.Handled = true;
 
         if (target is null || DataContext is not EditorViewModel model || model.SelectedPage?.Id != target.PageId) return;
-        if (source is ActionItem item) model.Assign(target.Index, item.Definition);
+        if (source is ActionItem item) await model.Assign(target.Index, item.Definition);
         else if (source is TileViewModel tile && tile.PageId == target.PageId) model.Move(tile.Index, target.Index);
     }
 

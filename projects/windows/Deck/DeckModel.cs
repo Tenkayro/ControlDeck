@@ -6,7 +6,7 @@ namespace ControlDeck.Deck;
 public sealed record DeckKey(string Action = "", string Label = "", string Icon = "",
     string Color = "#2A353D", string Argument = "", string? Image = null);
 
-public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null)
+public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null, bool IsFolder = false)
 {
     public const int Columns = 5;
     public const int TilesPerScreen = Columns * 3;
@@ -20,6 +20,11 @@ public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? Na
 
     [JsonIgnore]
     public string DisplayName => string.IsNullOrEmpty(NameKey) ? Name : Strings.Format(NameKey, 1);
+
+    public string ScreenId(int screen) => screen == 0 ? Id : FormattableString.Invariant($"{Id}:{screen}");
+
+    public string ScreenName(int screen) => ScreenCount == 1 ? DisplayName :
+        Strings.Format("deck.screenName", DisplayName, screen + 1, ScreenCount);
 }
 
 public sealed record DeckProfile(string Id, string Name, DeckPage[] Pages, string? NameKey = null)
@@ -39,10 +44,28 @@ public sealed record ActionDefinition(string Id, string Icon, string Category, s
     public string ArgumentHint => HasArgument ? Strings.Get($"action.{Id}.argument") : "";
 }
 
+internal static class NavigationActions
+{
+    public const string Folder = "nav.folder";
+    public const string Profile = "nav.profile";
+    public const string GoTo = "nav.goTo";
+
+    public static bool HasTarget(string action) => action is Folder or Profile or GoTo;
+
+    public static DeckPage? FindFolder(DeckProfile? profile, string id) =>
+        profile?.Pages.FirstOrDefault(page => page.IsFolder && page.Id == id);
+}
+
 public static class ActionCatalog
 {
     public static readonly ActionDefinition[] Items =
     [
+        new(NavigationActions.Folder, "FolderOpen", "navigation", "▣"),
+        new(NavigationActions.Profile, "Person", "navigation", "◉"),
+        new("nav.previous", "Previous", "navigation", "←"),
+        new("nav.next", "Next", "navigation", "→"),
+        new(NavigationActions.GoTo, "ArrowRight", "navigation", "→"),
+        new("nav.pageNumber", "NumberSymbol", "navigation", "#"),
         new("obs.record", "Record", "obs", "●"),
         new("obs.recordPause", "Pause", "obs", "Ⅱ"),
         new("obs.chapter", "Bookmark", "obs", "◆", true),
@@ -101,7 +124,8 @@ public static class ActionCatalog
     ];
 
     public static ActionDefinition? Find(string id) => Array.Find(Items, item => item.Id == id);
-    public static string Label(DeckKey key) => key.Label.Length > 0 ? key.Label : Find(key.Action)?.Name ?? "";
+    public static string Label(DeckKey key, string? defaultLabel = null) =>
+        key.Label.Length > 0 ? key.Label : defaultLabel ?? Find(key.Action)?.Name ?? "";
     public static string LegacyIcon(DeckKey key) => key.Icon.Length > 0 && !Symbols.Contains(key.Icon)
         ? key.Icon : Find(key.Action)?.LegacyIcon ?? "";
     public static string? IconId(DeckKey key) => key.Icon.Length == 0 ? Find(key.Action)?.Icon : key.Icon switch
