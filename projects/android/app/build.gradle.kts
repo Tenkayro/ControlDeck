@@ -11,11 +11,17 @@ android {
         applicationId = "com.controldeck.mobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        val version = providers.gradleProperty("controlDeckVersion").orElse("1.0.0").get()
+        versionCode = version.substringBefore('.').toInt()
+        versionName = version
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+    }
     sourceSets.named("main") {
         assets.srcDirs(rootProject.file("../../shared/localization"), rootProject.file("../../shared/licenses"))
     }
@@ -29,6 +35,8 @@ android {
             keyPassword = providers.environmentVariable("CONTROLDECK_KEY_PASSWORD").get()
         }
         buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("distribution") }
+    } else {
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("debug") }
     }
 }
 

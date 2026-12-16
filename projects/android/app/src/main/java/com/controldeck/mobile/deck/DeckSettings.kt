@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.controldeck.mobile.localization.tr
+import com.controldeck.mobile.updates.AppUpdates
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 
 private val accentPattern = Regex("#[0-9a-fA-F]{6}")
@@ -51,6 +53,7 @@ internal fun SettingsDialog(preferences: LocalPreferences, address: String?, cha
                 }
                 Toggle(tr("settings.haptics"), preferences.haptics) { change(preferences.copy(haptics = it)) }
                 Toggle(tr("settings.keepAwake"), preferences.keepAwake) { change(preferences.copy(keepAwake = it)) }
+                TextButton(onClick = { open("updates") }) { Text(tr("update.title")) }
                 if (address != null) {
                     Text(address, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row {
@@ -62,6 +65,21 @@ internal fun SettingsDialog(preferences: LocalPreferences, address: String?, cha
         },
         confirmButton = { TextButton(onClick = { open("") }) { Text(tr("app.done")) } },
         dismissButton = { TextButton(onClick = { open("pair") }) { Text(tr("devices.pair")) } },
+    )
+}
+
+@Composable
+internal fun UpdatesDialog(updates: AppUpdates, install: () -> Unit, dismiss: () -> Unit) {
+    val status by updates.status.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(tr("update.title")) },
+        text = { Text(status.message) },
+        confirmButton = {
+            if (status.available) TextButton(onClick = install) { Text(tr("update.install")) }
+            else TextButton(onClick = updates::check, enabled = !status.busy) { Text(tr("update.check")) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(tr("app.close")) } },
     )
 }
 

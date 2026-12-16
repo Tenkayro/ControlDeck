@@ -1,6 +1,10 @@
 package com.controldeck.mobile
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,11 +18,18 @@ import com.controldeck.mobile.deck.DeckScreen
 import com.controldeck.mobile.localization.Strings
 import com.controldeck.mobile.localization.tr
 import com.controldeck.mobile.network.DeckConnection
+import com.controldeck.mobile.updates.AppUpdates
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
     private val deck by lazy { ViewModelProvider(this)[DeckConnection::class.java] }
+    private val updates by lazy { ViewModelProvider(this)[AppUpdates::class.java] }
+    private val updatePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            updates.install(::startActivity)
+        }
+    }
     private val scanner = registerForActivityResult(ScanContract()) { result ->
         result.contents?.let(deck::pair)
     }
@@ -29,17 +40,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Strings.initialize(this)
+        if (savedInstanceState == null) updates.check()
         enableEdgeToEdge()
         immersive()
         setContent {
             DeckScreen(
                 connection = deck,
+                updates = updates,
+                installUpdate = ::installUpdate,
                 scan = { camera.launch(android.Manifest.permission.CAMERA) },
                 keepAwake = { enabled ->
                     if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 },
             )
+        }
+    }
+
+    private fun installUpdate() {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            updatePermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        } else {
+            updates.install(::startActivity)
         }
     }
 

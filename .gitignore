@@ -9,4 +9,8 @@ dist/
 *.iml
 *.jks
 *.keystore
-.dev/
+.dev/*
+!.dev/SPEC.md
+!.dev/scripts/
+.env
+.env.*

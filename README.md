@@ -4,7 +4,7 @@ Ein lokales Touch-Deck für Windows und Android. Der Windows-Editor verwaltet Pr
 
 ## Einrichten
 
-1. Starte [ControlDeck.exe](dist/windows/ControlDeck.exe) unter Windows 10 ab Version 2004 oder Windows 11 (x64). Installiere [ControlDeck.apk](dist/ControlDeck.apk) auf Android ab Version 7. Beide Dateien entstehen mit `bun build:all`.
+1. Installiere [ControlDeck-Setup.exe](dist/ControlDeck-Setup.exe) unter Windows 10 ab Version 2004 oder Windows 11 (x64) und [ControlDeck.apk](dist/ControlDeck.apk) auf Android ab Version 7. Beide Dateien entstehen mit `bun run build:all`. Das Windows-Setup lädt fehlende Microsoft-Laufzeiten nach und bietet eine Desktop-Verknüpfung an.
 2. Verbinde PC und Android mit demselben lokalen Netz. Falls die Windows-Firewall nachfragt, erlaube ControlDeck im privaten Netz. Die App verwendet eingehendes TCP auf Port `47831`.
 3. Öffne im Windows-Editor **Devices**. Wähle bei mehreren Netzwerkkarten die Adresse, die Android erreichen kann. Scanne den QR-Code auf Android oder füge den über **Copy pairing link** erhaltenen Link ein. Der Code gilt zwei Minuten und lässt sich einmal verwenden.
 
@@ -32,17 +32,26 @@ Alt+Tab
 
 ## Entwickeln und bauen
 
-Voraussetzungen sind Bun, das .NET-10-SDK unter Windows sowie JDK 17 oder neuer und das Android-SDK mit Plattform 36. Setze `ANDROID_HOME` auf das SDK-Verzeichnis. Für Android-Entwicklung muss ein Emulator laufen oder ein Gerät per ADB verbunden sein. Bei mehreren Geräten kann `ANDROID_SERIAL` ein Gerät auswählen.
+Voraussetzungen sind Bun, das .NET-10-SDK und Inno Setup 7 unter Windows sowie JDK 17 oder neuer und das Android-SDK mit Plattform 36. Windows-Entwicklung benötigt außerdem Windows App Runtime 2.7.2 (x64). Setze `ANDROID_HOME` auf das SDK-Verzeichnis. Bei einer abweichenden Inno-Installation setze `CONTROLDECK_ISCC` auf den Pfad zur `ISCC.exe`. Bei mehreren ADB-Geräten kann `ANDROID_SERIAL` ein Gerät auswählen.
 
 | Befehl | Ergebnis |
 | --- | --- |
 | `bun dev:windows` | Startet den nativen WinUI-3-Editor. |
 | `bun dev:android` | Baut, installiert und öffnet die App auf dem ADB-Gerät. |
-| `bun build:windows` | Erstellt die eigenständige x64-EXE unter `dist/windows`. |
+| `bun build:windows` | Erstellt das x64-Inno-Setup unter `dist`. |
 | `bun build:android` | Erstellt die installierbare APK unter `dist`. |
 | `bun build:all` | Erstellt beide Artefakte. |
+| `bun run release` | Erstellt signierte APK und Windows-Setup und veröffentlicht beide auf GitHub. |
 
 Ohne Release-Schlüssel verwendet der Android-Build die lokale Android-Debugsignatur. Für eine Release-APK setze `CONTROLDECK_KEYSTORE` auf den absoluten Keystore-Pfad und übergib `CONTROLDECK_STORE_PASSWORD`, `CONTROLDECK_KEY_ALIAS` und `CONTROLDECK_KEY_PASSWORD` als Umgebungsvariablen. Windows speichert Profile und Kopplungen pro Benutzer unter `%LOCALAPPDATA%\ControlDeck`.
+
+## Releases und Updates
+
+Melde dich einmal mit `gh auth login` an und hinterlege die vier Android-Signierwerte lokal. Verwende für jedes öffentliche Release denselben Android-Schlüssel und sichere ihn separat. Eine mit dem Debug-Schlüssel installierte APK kann Android nur durch ein Update mit demselben Schlüssel ersetzen.
+
+Führe `bun run release` aus einem sauberen `main`-Checkout aus. Der Task ermittelt anhand der GitHub-Tags die nächste Hauptversion, beginnend bei `1.0.0`, gefolgt von `2.0.0`. Nach erfolgreichem Build überträgt er den Commit nach `origin/main`, lädt beide Dateien in einen Entwurf und veröffentlicht diesen anschließend als neuesten Release von [Tenkayro/ControlDeck](https://github.com/Tenkayro/ControlDeck/releases).
+
+Beide Apps prüfen beim Start die GitHub-API und laden eine neuere Version automatisch herunter. Unter **Settings → Updates** kannst du erneut prüfen und ein vorbereitetes Update installieren. Die Apps vergleichen Größe und SHA-256 mit den Release-Metadaten. Die eigentliche Installation bestätigst du im Systeminstaller. Android verlangt gegebenenfalls einmalig die Erlaubnis zur Installation aus dieser Quelle.
 
 [Projektspezifikation](.dev/SPEC.md)
 

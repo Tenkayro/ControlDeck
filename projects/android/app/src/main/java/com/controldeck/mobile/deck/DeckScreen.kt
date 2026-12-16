@@ -61,12 +61,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.controldeck.mobile.network.DeckConnection
 import com.controldeck.mobile.localization.tr
+import com.controldeck.mobile.updates.AppUpdates
 
 private val dark = darkColorScheme(
     primary = Color(0xFF78E0C1), onPrimary = Color(0xFF0C3129),
-    background = Color(0xFF161D22), onBackground = Color(0xFFE8F0F3),
-    surface = Color(0xFF1C252C), onSurface = Color(0xFFE8F0F3),
-    onSurfaceVariant = Color(0xFFA6BAC2), outlineVariant = Color(0xFF34454F),
+    background = Color(0xFF202020), onBackground = Color(0xFFF4F4F4),
+    surface = Color(0xFF2C2C2C), onSurface = Color(0xFFF4F4F4),
+    surfaceVariant = Color(0xFF333333), onSurfaceVariant = Color(0xFFC5C5C5),
+    surfaceContainerLowest = Color(0xFF1C1C1C), surfaceContainerLow = Color(0xFF242424),
+    surfaceContainer = Color(0xFF2C2C2C), surfaceContainerHigh = Color(0xFF303030),
+    surfaceContainerHighest = Color(0xFF373737), outline = Color(0xFF777777), outlineVariant = Color(0xFF414141),
 )
 private val light = lightColorScheme(
     primary = Color(0xFF126F59), onPrimary = Color.White,
@@ -76,7 +80,8 @@ private val light = lightColorScheme(
 )
 
 @Composable
-internal fun DeckScreen(connection: DeckConnection, scan: () -> Unit, keepAwake: (Boolean) -> Unit) {
+internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, installUpdate: () -> Unit,
+    scan: () -> Unit, keepAwake: (Boolean) -> Unit) {
     val deck by connection.deck.collectAsStateWithLifecycle()
     val preferences by connection.preferences.collectAsStateWithLifecycle()
     val selection by connection.selection.collectAsStateWithLifecycle()
@@ -152,6 +157,7 @@ internal fun DeckScreen(connection: DeckConnection, scan: () -> Unit, keepAwake:
 
         when (dialog) {
             "settings" -> SettingsDialog(preferences, connection.address, connection::setPreferences, { dialog = it })
+            "updates" -> UpdatesDialog(updates, installUpdate) { dialog = "settings" }
             "pair" -> PairDialog(deck.connection, scan, connection::pair) { dialog = "" }
             "accent" -> AccentDialog(preferences, { connection.setPreferences(preferences.copy(accent = it)) }) { dialog = "settings" }
             "address" -> AddressDialog(connection.address.orEmpty(), connection::updateAddress) { dialog = "settings" }
@@ -211,8 +217,8 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
 private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
     val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
-    val fill = if (!hasContent) colors.surface else remember(key.color) {
-        runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(Color(0xFF2A353D))
+    val fill = if (!hasContent || key.color.equals("#2A353D", ignoreCase = true)) colors.surface else remember(key.color, colors.surface) {
+        runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(colors.surface)
     }
     val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
     val active = state == "on"
@@ -230,7 +236,7 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
         "unavailable" -> tr("status.unavailable")
         else -> level?.let { tr("status.percent", it) } ?: state.trimEnd('%', ' ').trim().toIntOrNull()?.let { tr("status.percent", it) }.orEmpty()
     }
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(5.dp)
     Box(
         modifier.clip(shape).background(fill).border(if (active) 2.dp else 1.dp, outline, shape)
             .clickable(enabled = enabled && state != "unavailable", role = Role.Button, onClick = press).padding(3.dp),

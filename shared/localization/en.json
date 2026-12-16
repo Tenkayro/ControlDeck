@@ -216,5 +216,16 @@
   "nav.deck": "Deck",
   "deck.keySettings": "Key settings",
   "app.openNav": "Navigation",
-  "error.imageResolution": "Choose an image with fewer than 40 million pixels."
+  "error.imageResolution": "Choose an image with fewer than 40 million pixels.",
+  "update.install": "Install update",
+  "update.check": "Check for updates",
+  "update.installing": "Continue in the system installer.",
+  "update.title": "Updates",
+  "update.checkFailed": "Could not check for updates.",
+  "update.checking": "Checking for updates…",
+  "update.downloadFailed": "Could not download or verify the update.",
+  "update.downloading": "Downloading update…",
+  "update.idle": "Check GitHub for a new release.",
+  "update.current": "ControlDeck is up to date.",
+  "update.ready": "Version {0} is ready to install."
 }

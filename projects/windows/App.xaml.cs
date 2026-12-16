@@ -6,6 +6,7 @@ using ControlDeck.Deck;
 using ControlDeck.Editor;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
+using ControlDeck.Updates;
 using H.NotifyIcon;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -45,7 +46,8 @@ public sealed partial class App : Application
         {
             var store = new LocalStore(LocalStore.DefaultDirectory);
             server = new DeckServer(store);
-            window = new ShellWindow(store, server);
+            var updates = new ReleaseUpdates(InstallUpdate);
+            window = new ShellWindow(store, server, updates);
             window.ApplyTheme(store.Data.Preferences);
             window.AppWindow.Closing += (_, e) =>
             {
@@ -68,6 +70,7 @@ public sealed partial class App : Application
             showRegistration = ThreadPool.RegisterWaitForSingleObject(showRequest,
                 (_, _) => window.DispatcherQueue.TryEnqueue(ShowWindow), null, Timeout.Infinite, false);
             if (!Environment.GetCommandLineArgs().Contains("--tray")) ShowWindow();
+            _ = updates.Check();
 
             try
             {
@@ -103,6 +106,13 @@ public sealed partial class App : Application
             { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         window.Activate();
+    }
+
+    private void InstallUpdate(string path)
+    {
+        using var setup = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })
+            ?? throw new InvalidOperationException();
+        _ = Quit();
     }
 
     private async Task Quit()

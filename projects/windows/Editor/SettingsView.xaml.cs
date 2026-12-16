@@ -6,18 +6,20 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ControlDeck.Deck;
 using ControlDeck.Localization;
+using ControlDeck.Updates;
 using Microsoft.Win32;
 
 namespace ControlDeck.Editor;
 
 public sealed partial class SettingsView : UserControl
 {
-    internal SettingsView(LocalStore store, Action<Preferences> apply)
+    internal SettingsView(LocalStore store, Action<Preferences> apply, ReleaseUpdates updates)
     {
         InitializeComponent();
         var model = new SettingsViewModel(store);
         model.Saved += apply;
         DataContext = model;
+        UpdatePanel.DataContext = updates;
     }
 }
 

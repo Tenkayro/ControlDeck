@@ -1,6 +1,7 @@
 using ControlDeck.Deck;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
+using ControlDeck.Updates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -13,13 +14,15 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
 {
     private readonly LocalStore store;
     private readonly DeckServer server;
+    private readonly ReleaseUpdates updates;
     private readonly EditorView editor;
     internal EditorViewModel Model { get; }
 
-    internal ShellWindow(LocalStore store, DeckServer server)
+    internal ShellWindow(LocalStore store, DeckServer server, ReleaseUpdates updates)
     {
         this.store = store;
         this.server = server;
+        this.updates = updates;
         Model = new EditorViewModel(store, this);
         editor = new EditorView { DataContext = Model };
         InitializeComponent();
@@ -52,7 +55,7 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         if (ReferenceEquals(args.SelectedItem, DevicesTab))
             ViewHost.Content = new DevicesView(store, server, ConfirmRevoke);
         else if (ReferenceEquals(args.SelectedItem, SettingsTab))
-            ViewHost.Content = new SettingsView(store, ApplyTheme);
+            ViewHost.Content = new SettingsView(store, ApplyTheme, updates);
         else ViewHost.Content = editor;
     }
 

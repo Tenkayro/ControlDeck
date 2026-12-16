@@ -9,7 +9,8 @@
     <Nullable>enable</Nullable>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Company>Tenkayro</Company>
+    <Authors>Tenkayro</Authors>
     <EnableMsixTooling>true</EnableMsixTooling>
     <ApplicationIcon>ControlDeck.ico</ApplicationIcon>
   </PropertyGroup>
@@ -18,6 +19,7 @@
     <Content Include="ControlDeck.ico" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../shared/localization/*.json" LogicalName="ControlDeck.Localization.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
