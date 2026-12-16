@@ -59,11 +59,16 @@
       <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
               BorderThickness="1" CornerRadius="8" Padding="14">
         <StackPanel Spacing="9">
-          <TextBox Header="{loc:Text Key=settings.obsPort}" Text="{Binding Port, Mode=TwoWay}" MaxLength="5" />
-          <PasswordBox Header="{loc:Text Key=settings.obsPassword}" Password="{Binding Password, Mode=TwoWay}" MaxLength="256"
-                       PlaceholderText="{loc:Text Key=settings.keepPassword}" />
-          <CheckBox Content="{loc:Text Key=settings.clearPassword}" IsChecked="{Binding ClearPassword, Mode=TwoWay}"
-                    IsEnabled="{Binding HasPassword}" />
+          <CheckBox Content="{loc:Text Key=obs.automatic}" IsChecked="{Binding AutomaticObs, Mode=TwoWay}" />
+          <TextBlock Text="{Binding ObsMessage}" TextWrapping="Wrap" />
+          <Button Content="{loc:Text Key=obs.setup}" Command="{Binding SetupObsCommand}" />
+          <StackPanel Spacing="9" Visibility="{Binding ManualObs, Converter={StaticResource Visible}}">
+            <TextBox Header="{loc:Text Key=settings.obsPort}" Text="{Binding Port, Mode=TwoWay}" MaxLength="5" />
+            <PasswordBox Header="{loc:Text Key=settings.obsPassword}" Password="{Binding Password, Mode=TwoWay}" MaxLength="256"
+                         PlaceholderText="{loc:Text Key=settings.keepPassword}" />
+            <CheckBox Content="{loc:Text Key=settings.clearPassword}" IsChecked="{Binding ClearPassword, Mode=TwoWay}"
+                      IsEnabled="{Binding HasPassword}" />
+          </StackPanel>
         </StackPanel>
       </Border>
       <StackPanel Orientation="Horizontal" Spacing="10">

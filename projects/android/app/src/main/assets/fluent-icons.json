@@ -27,5 +27,18 @@
   "Sparkle": 60212,
   "Grid": 62563,
   "ChevronDown": 62116,
-  "QrCode": 63029
+  "QrCode": 63029,
+  "Pause": 62882,
+  "Bookmark": 61942,
+  "Video": 63565,
+  "ArrowClockwise": 61758,
+  "Save": 63104,
+  "Collections": 62194,
+  "Person": 62910,
+  "Eye": 58867,
+  "Window": 61022,
+  "ArrowRight": 61826,
+  "Filter": 62471,
+  "Camera": 62037,
+  "ArrowSwap": 61838
 }

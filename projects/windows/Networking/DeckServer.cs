@@ -33,6 +33,7 @@ internal sealed class DeckServer : IAsyncDisposable
     private Task? monitoring;
     private Task? obsMonitoring;
     public Pairing Pairing { get; }
+    internal string[] ObsChoices(string action, string field, string dependency) => runtime.ObsChoices(action, field, dependency);
 
     public DeckServer(LocalStore store)
     {

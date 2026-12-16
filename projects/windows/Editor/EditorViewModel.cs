@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ControlDeck.Deck;
+using ControlDeck.Integrations.Obs;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
 using FluentIcons.Common;
@@ -38,6 +39,7 @@ internal interface IEditorDialogs
     Task<bool> Confirm(string title, string message);
     Task<string?> PickImage();
     Task<string?> PickPath(bool folder, bool executable);
+    Task<string?> ConfigureObs(string action, string argument);
     Task Settings();
     Task Devices();
 }
@@ -72,6 +74,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial string Argument { get; set; }
     [ObservableProperty] public partial string ArgumentHint { get; set; }
     [ObservableProperty] public partial bool HasArgument { get; set; }
+    [ObservableProperty] public partial bool HasObsOptions { get; set; }
     [ObservableProperty] public partial bool Multiline { get; set; }
     [ObservableProperty] public partial bool CanBrowseFile { get; set; }
     [ObservableProperty] public partial bool CanBrowseFolder { get; set; }
@@ -225,7 +228,8 @@ public sealed partial class EditorViewModel : ObservableObject
         unmatchedIcon = key.Icon.Length > 0 && icon is null ? key.Icon : null;
         SelectedIcon = key.Image is null && unmatchedIcon is null ? Icons.FirstOrDefault(choice => choice.Id == icon) : null;
         ArgumentHint = definition?.ArgumentHint ?? "";
-        HasArgument = definition?.HasArgument == true;
+        HasObsOptions = ObsActionOptions.For(key.Action).Length > 0;
+        HasArgument = definition?.HasArgument == true && !HasObsOptions;
         Multiline = key.Action == "system.macro";
         CanBrowseFile = key.Action is "system.program" or "system.file";
         CanBrowseFolder = key.Action == "system.file";
@@ -257,6 +261,15 @@ public sealed partial class EditorViewModel : ObservableObject
     private void Apply()
     {
         if (SaveDraft()) LoadDraft();
+    }
+
+    [RelayCommand]
+    private async Task ConfigureObs()
+    {
+        var action = page.Keys[index].Action;
+        if (await dialogs.ConfigureObs(action, Argument) is not { } argument) return;
+        Argument = argument;
+        Apply();
     }
 
     [RelayCommand]

@@ -275,13 +275,14 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
         "on" -> when (key.action) {
             "audio.mute", "audio.mic", "obs.mute" -> tr("status.muted")
             "obs.record" -> tr("status.recording")
+            "obs.recordPause" -> tr("status.paused")
             "obs.stream" -> tr("status.live")
-            "media.play" -> tr("status.playing")
+            "media.play", "obs.media" -> tr("status.playing")
             else -> tr("status.active")
         }
         "off", null -> ""
         "unavailable" -> tr("status.unavailable")
-        else -> level?.let { tr("status.percent", it) } ?: state.trimEnd('%', ' ').trim().toIntOrNull()?.let { tr("status.percent", it) }.orEmpty()
+        else -> (state.trimEnd('%', ' ').trim().toIntOrNull() ?: level)?.let { tr("status.percent", it) }.orEmpty()
     }
     val shape = RoundedCornerShape(7.dp)
     Box(

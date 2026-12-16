@@ -1,76 +1,114 @@
+using System.Diagnostics;
 using ControlDeck.Deck;
 using ControlDeck.Localization;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using OBSWebsocketDotNet;
-using System.Diagnostics;
 
 namespace ControlDeck.Integrations.Obs;
 
 internal sealed class ObsControls : IDisposable
 {
     private readonly OBSWebsocket client = new() { WSTimeout = TimeSpan.FromSeconds(1) };
-    private Preferences? settings;
+    private Preferences? preferences;
+    private ObsSetup.Endpoint? endpoint;
+    private HashSet<string>? supported;
+    private long nextDiscovery;
     private long nextConnect;
 
-    public void Execute(string action, string argument)
+    internal void Execute(DeckKey key)
     {
         if (!client.IsConnected) throw new LocalizedError("error.obsOffline");
-        switch (action)
+        new ObsActions(Send).Execute(key);
+    }
+
+    internal string[] Choices(string action, string field, string dependency) => client.IsConnected
+        ? new ObsActions(Send).Choices(action, field, dependency) : [];
+
+    internal void Read(Preferences configuration, DeckKey[] keys, Dictionary<string, string> states, CancellationToken stopping)
+    {
+        if (keys.Length == 0)
         {
-            case "obs.record": client.ToggleRecord(); break;
-            case "obs.stream": client.ToggleStream(); break;
-            case "obs.scene": client.SetCurrentProgramScene(RequireName(argument)); break;
-            case "obs.mute": client.ToggleInputMute(RequireName(argument)); break;
+            if (preferences is not null) Dispose();
+            preferences = null;
+            endpoint = null;
+            return;
+        }
+
+        RefreshConnection(configuration);
+        var responses = new Dictionary<(string, string?), JObject>();
+        var actions = new ObsActions((request, data) =>
+        {
+            var id = (request, data?.ToString(Formatting.None));
+            if (!responses.TryGetValue(id, out var response)) responses[id] = response = Send(request, data);
+            return response;
+        });
+        foreach (var key in keys)
+        {
+            if (stopping.IsCancellationRequested) return;
+            var id = ActionRuntime.StateId(key);
+            if (!client.IsConnected) { states[id] = "unavailable"; continue; }
+            try
+            {
+                if (actions.Read(key) is { } state) states[id] = state;
+            }
+            catch (Exception)
+            {
+                states[id] = "unavailable";
+            }
         }
     }
 
-    public void Read(Preferences configuration, string[] ids, Dictionary<string, string> states)
+    private JObject Send(string request, JObject? data)
     {
-        foreach (var id in ids) states[id] = "unavailable";
-        if (ids.Length == 0)
-        {
-            if (settings is not null) client.Disconnect();
-            settings = null;
-            return;
-        }
-        if (settings is null || settings.ObsPort != configuration.ObsPort || settings.ObsSecret != configuration.ObsSecret)
-        {
-            if (settings is not null) client.Disconnect();
-            settings = configuration;
-            nextConnect = 0;
-        }
-        if (!client.IsConnected && Stopwatch.GetTimestamp() >= nextConnect)
-        {
-            nextConnect = Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency;
-            client.ConnectAsync($"ws://127.0.0.1:{settings.ObsPort}", LocalStore.Unprotect(settings.ObsSecret));
-        }
-        if (!client.IsConnected) return;
+        if (supported is not null && !supported.Contains(request)) throw new LocalizedError("obs.unsupported");
+        return client.SendRequest(request, data);
+    }
 
-        if (ids.Contains("obs.record"))
-            Set("obs.record", () => client.GetRecordStatus().IsRecording);
-        if (ids.Contains("obs.stream"))
-            Set("obs.stream", () => client.GetStreamStatus().IsActive);
-        var scenes = ids.Where(id => id.StartsWith("obs.scene:")).ToArray();
-        if (scenes.Length > 0)
+    private void RefreshConnection(Preferences configuration)
+    {
+        var now = Stopwatch.GetTimestamp();
+        if (preferences != configuration || now >= nextDiscovery)
+        {
+            nextDiscovery = now + 5 * Stopwatch.Frequency;
+            preferences = configuration;
+            ObsSetup.Endpoint? discovered;
+            try
+            {
+                discovered = configuration.UseAutomaticObs ? ObsSetup.Discover() :
+                    new(configuration.ObsPort, LocalStore.Unprotect(configuration.ObsSecret));
+            }
+            catch (Exception error)
+            {
+                Debug.WriteLine(error.GetType().Name);
+                discovered = null;
+            }
+            if (discovered != endpoint)
+            {
+                client.Disconnect();
+                supported = null;
+                endpoint = discovered;
+                nextConnect = 0;
+            }
+        }
+
+        if (!client.IsConnected && endpoint is { } target && now >= nextConnect)
+        {
+            nextConnect = now + 5 * Stopwatch.Frequency;
+            supported = null;
+            try { client.ConnectAsync($"ws://127.0.0.1:{target.Port}", target.Password); }
+            catch (Exception error) { Debug.WriteLine(error.GetType().Name); }
+        }
+        if (client.IsConnected && supported is null)
         {
             try
             {
-                var current = client.GetCurrentProgramScene();
-                foreach (var scene in scenes) states[scene] = current == scene[10..] ? "on" : "off";
+                supported = client.SendRequest("GetVersion")["availableRequests"]?.Values<string>().OfType<string>()
+                    .ToHashSet(StringComparer.Ordinal);
             }
-            catch (Exception error) { Debug.WriteLine(error); }
-        }
-        foreach (var id in ids.Where(id => id.StartsWith("obs.mute:")))
-            Set(id, () => client.GetInputMute(id[9..]));
-
-        void Set(string id, Func<bool> read)
-        {
-            try { states[id] = read() ? "on" : "off"; }
-            catch (Exception error) { Debug.WriteLine(error); }
+            catch (Exception error) { Debug.WriteLine(error.GetType().Name); }
         }
     }
-
-    private static string RequireName(string name) =>
-        string.IsNullOrWhiteSpace(name) ? throw new LocalizedError("error.obsName") : name;
 
     public void Dispose() => client.Disconnect();
 }

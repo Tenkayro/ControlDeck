@@ -23,7 +23,7 @@ internal sealed class ActionRuntime : IDisposable
     public HardwareStatus Hardware => Volatile.Read(ref hardwareStatus);
     public IReadOnlyDictionary<string, string> States => Volatile.Read(ref actionStates);
 
-    public static string StateId(DeckKey key) => key.Action is "obs.scene" or "obs.mute"
+    public static string StateId(DeckKey key) => ObsActionOptions.For(key.Action).Length > 0
         ? key.Action + ":" + key.Argument : key.Action;
 
     public async Task Monitor(CancellationToken stopping)
@@ -51,14 +51,14 @@ internal sealed class ActionRuntime : IDisposable
         do
         {
             var data = store.Data;
-            var ids = data.Profiles.SelectMany(profile => profile.Pages).SelectMany(page => page.Keys)
-                .Where(key => key.Action.StartsWith("obs.")).Select(StateId).Distinct().ToArray();
+            var keys = data.Profiles.SelectMany(profile => profile.Pages).SelectMany(page => page.Keys)
+                .Where(key => key.Action.StartsWith("obs.", StringComparison.Ordinal)).DistinctBy(StateId).ToArray();
             if (System.Threading.Monitor.TryEnter(obsGate))
             {
                 try
                 {
                     var states = new Dictionary<string, string>(StringComparer.Ordinal);
-                    obs.Read(data.Preferences, ids, states);
+                    obs.Read(data.Preferences, keys, states, stopping);
                     Volatile.Write(ref obsStates, states);
                 }
                 catch (Exception error) { Debug.WriteLine(error); Volatile.Write(ref obsStates, new()); }
@@ -66,6 +66,14 @@ internal sealed class ActionRuntime : IDisposable
             }
         }
         while (await timer.WaitForNextTickAsync(stopping));
+    }
+
+    internal string[] ObsChoices(string action, string field, string dependency)
+    {
+        if (!System.Threading.Monitor.TryEnter(obsGate, 250)) return [];
+        try { return obs.Choices(action, field, dependency); }
+        catch (Exception) { return []; }
+        finally { System.Threading.Monitor.Exit(obsGate); }
     }
 
     public async Task<LocalizedError?> Execute(DeckKey key, Func<bool> isCurrent, CancellationToken cancel)
@@ -79,7 +87,7 @@ internal sealed class ActionRuntime : IDisposable
             else if (key.Action.StartsWith("obs."))
             {
                 if (!System.Threading.Monitor.TryEnter(obsGate)) return new("error.obsBusy");
-                try { obs.Execute(key.Action, key.Argument); }
+                try { obs.Execute(key); }
                 finally { System.Threading.Monitor.Exit(obsGate); }
             }
             else await WindowsActions.Execute(key.Action, key.Argument, cancel);

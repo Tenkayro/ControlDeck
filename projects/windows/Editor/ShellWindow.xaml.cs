@@ -1,4 +1,5 @@
 using ControlDeck.Deck;
+using ControlDeck.Integrations.Obs;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
 using ControlDeck.Updates;
@@ -83,6 +84,70 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
         return await dialog.ShowAsync() == ContentDialogResult.Primary && int.TryParse(input.Text, out var selected)
             && selected >= 1 && selected <= maximum ? selected : null;
+    }
+
+    async Task<string?> IEditorDialogs.ConfigureObs(string action, string argument)
+    {
+        var fields = ObsActionOptions.For(action);
+        if (fields.Length == 0) return null;
+        var values = ObsActionOptions.Read(action, argument);
+        var panel = new StackPanel { Spacing = 10, MinWidth = 250 };
+        var dialog = CreateDialog(ActionCatalog.Find(action)!.Name, panel, Strings.Get("app.save"));
+
+        void Set(ObsField field, string value)
+        {
+            values[field.Name] = value;
+            dialog.IsPrimaryButtonEnabled = fields.All(item => item.IsValid(values[item.Name]));
+        }
+
+        foreach (var field in fields)
+        {
+            if (field.Choices is { } choices)
+            {
+                var options = choices.Select(choice => new DeckChoice(choice, Strings.Get("obs.mode." + choice))).ToArray();
+                var combo = new ComboBox
+                {
+                    Header = field.Label, ItemsSource = options, DisplayMemberPath = nameof(DeckChoice.Name),
+                    SelectedItem = options.FirstOrDefault(choice => choice.Id == values[field.Name]),
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                combo.SelectionChanged += (_, _) => Set(field, (combo.SelectedItem as DeckChoice)?.Id ?? "");
+                panel.Children.Add(combo);
+            }
+            else if (field.Minimum is not null || field.Name == "chapter")
+            {
+                var input = new TextBox { Header = field.Label, Text = values[field.Name], MaxLength = field.Minimum is null ? 120 : 5 };
+                input.TextChanged += (_, _) => Set(field, input.Text);
+                panel.Children.Add(input);
+            }
+            else
+            {
+                var input = new AutoSuggestBox { Header = field.Label, Text = values[field.Name], MaxSuggestionListHeight = 180 };
+                string[] suggestions = [];
+                input.GotFocus += async (_, _) =>
+                {
+                    var dependency = field.Name == "filter" ? values.GetValueOrDefault("source", "") : values.GetValueOrDefault("scene", "");
+                    suggestions = await Task.Run(() => server.ObsChoices(action, field.Name, dependency));
+                    if (input.IsLoaded && input.FocusState != FocusState.Unfocused)
+                    {
+                        input.ItemsSource = suggestions;
+                        input.IsSuggestionListOpen = suggestions.Length > 0;
+                    }
+                };
+                input.TextChanged += (_, args) =>
+                {
+                    Set(field, input.Text);
+                    if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+                        input.ItemsSource = suggestions.Where(value => value.Contains(input.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+                };
+                panel.Children.Add(input);
+            }
+        }
+
+        var hint = Strings.Get("obs.hint." + action);
+        if (hint != "obs.hint." + action) panel.Children.Add(new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 });
+        dialog.IsPrimaryButtonEnabled = fields.All(field => field.IsValid(values[field.Name]));
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? ObsActionOptions.Write(values) : null;
     }
 
     Task<bool> IEditorDialogs.Confirm(string title, string message) =>

@@ -13,6 +13,12 @@ The downloads will appear on the releases page once the first public version is 
 2. Open **Devices** in the Windows app. In the Android app, choose **Pair with PC** and scan the QR code on your computer.
 3. In the Windows editor, drag an action onto one of the 15 buttons. Give it a label, icon, or color and select **Apply**. The change appears on your phone.
 
+## OBS Studio
+
+ControlDeck discovers the built-in WebSocket connection of a standard OBS Studio installation on the same PC. If the connection is disabled, start OBS Studio 28 or newer once, close it, then choose **Settings → OBS Studio → Set up OBS connection** in ControlDeck. Start OBS again. Manual port and password settings are available for custom configurations.
+
+Drag an **OBS Studio** action onto the deck. Use **Configure OBS action** to choose its scene, source, filter, transition, or mode. ControlDeck suggests names from OBS when it is connected. Chapter markers require a compatible OBS version and recording format such as Hybrid MP4. To save replays, enable the replay buffer in the OBS output settings and start it with **Toggle replay buffer**. Screenshots are saved to **Pictures/ControlDeck** on the PC.
+
 ## Make the deck yours
 
 - Set up a page for streaming with buttons to switch OBS scenes, start a recording, or mute an audio source.

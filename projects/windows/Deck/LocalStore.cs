@@ -2,13 +2,17 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ControlDeck.Localization;
 
 namespace ControlDeck.Deck;
 
-public sealed record Preferences(bool Light = false, int ObsPort = 4455, string ObsSecret = "", string Accent = Preferences.DefaultAccent)
+public sealed record Preferences(bool Light = false, int ObsPort = 4455, string ObsSecret = "", string Accent = Preferences.DefaultAccent,
+    bool? ObsAutomatic = null)
 {
     public const string DefaultAccent = "#78E0C1";
+    [JsonIgnore]
+    public bool UseAutomaticObs => ObsAutomatic ?? (ObsPort == 4455 && string.IsNullOrEmpty(ObsSecret));
 }
 public sealed record PairedDevice(string Id, string Name, string TokenHash, DateTimeOffset Added);
 

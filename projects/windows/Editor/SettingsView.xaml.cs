@@ -5,6 +5,7 @@ using Windows.UI;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ControlDeck.Deck;
+using ControlDeck.Integrations.Obs;
 using ControlDeck.Localization;
 using ControlDeck.Updates;
 using Microsoft.Win32;
@@ -36,11 +37,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string Port { get; set; }
     [ObservableProperty] public partial string Password { get; set; }
     [ObservableProperty] public partial bool ClearPassword { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ManualObs))] public partial bool AutomaticObs { get; set; }
+    [ObservableProperty] public partial string ObsMessage { get; set; } = Strings.Get("obs.setupDetails");
     [ObservableProperty] public partial Color Accent { get; set; }
     [ObservableProperty] public partial string AccentHex { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMessage))] public partial string Message { get; set; }
 
     public bool HasPassword => current.ObsSecret.Length > 0;
+    public bool ManualObs => !AutomaticObs;
     public bool HasMessage => Message.Length > 0;
     public Brush AccentPreview => new SolidColorBrush(Accent);
     internal event Action<Preferences>? Saved;
@@ -52,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         this.store = store;
         current = store.Data.Preferences;
         Light = current.Light;
+        AutomaticObs = current.UseAutomaticObs;
         Port = current.ObsPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Accent = ThemeColors.TryHex(current.Accent, out var saved) ? saved : ThemeColors.KeyColor(Preferences.DefaultAccent);
         AccentHex = ThemeColors.Hex(Accent);
@@ -77,10 +82,34 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void ResetAccent() => AccentHex = Preferences.DefaultAccent;
 
     [RelayCommand]
+    private void SetupObs()
+    {
+        try
+        {
+            var message = ObsSetup.Enable();
+            if (!store.Data.Preferences.UseAutomaticObs)
+                store.Update(data => data with { Preferences = data.Preferences with { ObsAutomatic = true } });
+            AutomaticObs = true;
+            ObsMessage = Strings.Get(message);
+        }
+        catch (LocalizedError error) { ObsMessage = error.Message; }
+        catch (Exception error)
+        {
+            Debug.WriteLine(error.GetType().Name);
+            ObsMessage = Strings.Get("obs.setupFailed");
+        }
+    }
+
+    [RelayCommand]
     private void Save()
     {
         if (!ThemeColors.TryHex(AccentHex, out var color)) { Message = Strings.Get("app.accentInvalid"); return; }
-        if (!int.TryParse(Port, out var number) || number is < 1 or > 65535) { Message = Strings.Get("error.obsPort"); return; }
+        var number = current.ObsPort;
+        if (ManualObs && (!int.TryParse(Port, out number) || number is < 1 or > 65535))
+        {
+            Message = Strings.Get("error.obsPort");
+            return;
+        }
 
         try
         {
@@ -88,7 +117,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
             if (Autostart) key.SetValue(StartupName, $"\"{Environment.ProcessPath}\" --tray");
             else key.DeleteValue(StartupName, throwOnMissingValue: false);
-            var next = new Preferences(Light, number, secret, ThemeColors.Hex(color));
+            var next = new Preferences(Light, number, secret, ThemeColors.Hex(color), AutomaticObs);
             store.Update(data => data with { Preferences = next });
             Saved?.Invoke(next);
             Message = Strings.Get("deck.saved");

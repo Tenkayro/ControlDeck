@@ -197,6 +197,8 @@
                 </StackPanel>
               </StackPanel>
             </Grid>
+            <Button Content="{loc:Text Key=obs.configure}" Command="{Binding ConfigureObsCommand}"
+                    Visibility="{Binding HasObsOptions, Converter={StaticResource Visible}}" />
             <Grid Visibility="{Binding HasArgument, Converter={StaticResource Visible}}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
               <TextBox Text="{Binding Argument, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="2048"
                        AcceptsReturn="{Binding Multiline}" MinHeight="32" MaxHeight="76" PlaceholderText="{Binding ArgumentHint}"
