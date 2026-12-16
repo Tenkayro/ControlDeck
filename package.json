@@ -2,11 +2,11 @@
   "name": "controldeck",
   "private": true,
   "scripts": {
-    "dev:android": "bun .dev/scripts/tasks.ts dev:android",
-    "dev:windows": "bun .dev/scripts/tasks.ts dev:windows",
-    "build:android": "bun .dev/scripts/tasks.ts build:android",
-    "build:windows": "bun .dev/scripts/tasks.ts build:windows",
-    "build:all": "bun .dev/scripts/tasks.ts build:all",
-    "release": "bun .dev/scripts/tasks.ts release"
+    "dev:android": "bun scripts/tasks.ts dev:android",
+    "dev:windows": "bun scripts/tasks.ts dev:windows",
+    "build:android": "bun scripts/tasks.ts build:android",
+    "build:windows": "bun scripts/tasks.ts build:windows",
+    "build:all": "bun scripts/tasks.ts build:all",
+    "release": "bun scripts/tasks.ts release"
   }
 }
