@@ -40,5 +40,10 @@
   "ArrowRight": 61826,
   "Filter": 62471,
   "Camera": 62037,
-  "ArrowSwap": 61838
+  "ArrowSwap": 61838,
+  "Call": 57969,
+  "Chat": 62087,
+  "Mic": 59386,
+  "Alert": 61717,
+  "People": 62889
 }

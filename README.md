@@ -19,6 +19,12 @@ ControlDeck discovers the built-in WebSocket connection of a standard OBS Studio
 
 Drag an **OBS Studio** action onto the deck. Use **Configure OBS action** to choose its scene, source, filter, transition, or mode. ControlDeck suggests names from OBS when it is connected. Chapter markers require a compatible OBS version and recording format such as Hybrid MP4. To save replays, enable the replay buffer in the OBS output settings and start it with **Toggle replay buffer**. Screenshots are saved to **Pictures/ControlDeck** on the PC.
 
+## Discord
+
+Sign in to the Discord desktop app as usual. ControlDeck uses channel links, Discord shortcuts, and Windows audio sessions. In **Discord → User Settings → Keybinds**, configure your global shortcuts for Push to Talk, Push to Mute, Toggle VAD, and any additional actions your client offers. Enter the same shortcuts on the corresponding ControlDeck tiles. Hold the talk or mute tile on Android and release it to stop. Use the built-in mute and deafen shortcuts with Discord in the foreground, or configure your own global shortcuts. The mentions/inbox shortcut also uses the foreground Discord window.
+
+For text and voice tiles, paste the exact channel link copied from Discord. A voice link opens that channel so you can join in Discord. The soundboard tile opens the game's Discord overlay soundboard. An active server invite lets ControlDeck display approximate member counts. Volume tiles adjust Discord's Windows playback sessions, and the mixer tile opens Windows' volume and device settings. Direct server/channel enumeration, direct voice join, playing individual Discord soundboard sounds, notification data, and per-user volume require Discord-approved client access.
+
 ## Make the deck yours
 
 - Set up a page for streaming with buttons to switch OBS scenes, start a recording, or mute an audio source.

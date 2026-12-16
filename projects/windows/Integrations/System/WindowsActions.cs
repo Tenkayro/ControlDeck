@@ -9,6 +9,9 @@ namespace ControlDeck.Integrations.SystemActions;
 
 internal static class WindowsActions
 {
+    private static readonly object InputGate = new();
+    private static ushort[]? held;
+
     public static async Task Execute(string action, string argument, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
@@ -66,7 +69,7 @@ internal static class WindowsActions
             throw new LocalizedError("error.localPath");
     }
 
-    private static void Open(string target, string? directory = null)
+    internal static void Open(string target, string? directory = null)
     {
         using var process = Process.Start(new ProcessStartInfo(target)
         {
@@ -139,13 +142,45 @@ internal static class WindowsActions
     {
         var events = keys.Select(key => MakeInput(key, false))
             .Concat(keys.Reverse().Select(key => MakeInput(key, true))).ToArray();
-        var size = Marshal.SizeOf<Input>();
-        if (SendInput((uint)events.Length, events, size) == events.Length) return;
-
-        var release = keys.Reverse().Select(key => MakeInput(key, true)).ToArray();
-        SendInput((uint)release.Length, release, size);
-        throw new LocalizedError("error.inputBlocked");
+        lock (InputGate)
+        {
+            if (held is not null) throw new LocalizedError("discord.holdBusy");
+            if (Inject(events)) return;
+            Release(keys);
+            throw new LocalizedError("error.inputBlocked");
+        }
     }
+
+    internal static void SendShortcut(string chord) => Send(ParseChord(chord));
+
+    internal static Action HoldShortcut(string chord)
+    {
+        var keys = ParseChord(chord);
+        lock (InputGate)
+        {
+            if (held is not null) throw new LocalizedError("discord.holdBusy");
+            if (!Inject(keys.Select(key => MakeInput(key, false)).ToArray()))
+            {
+                Release(keys);
+                throw new LocalizedError("error.inputBlocked");
+            }
+            held = keys;
+        }
+
+        return () =>
+        {
+            lock (InputGate)
+            {
+                if (!ReferenceEquals(held, keys)) return;
+                Release(keys);
+                held = null;
+            }
+        };
+    }
+
+    private static void Release(ushort[] keys) => Inject(keys.Reverse().Select(key => MakeInput(key, true)).ToArray());
+
+    private static bool Inject(Input[] events) => SendInput((uint)events.Length, events, Marshal.SizeOf<Input>()) == events.Length;
 
     private static Input MakeInput(ushort key, bool up) => new()
     {

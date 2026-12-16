@@ -2,11 +2,14 @@ using System.Diagnostics;
 using ControlDeck.Deck;
 using ControlDeck.Localization;
 using ControlDeck.Integrations.Audio;
+using ControlDeck.Integrations.Discord;
 using ControlDeck.Integrations.Obs;
 using ControlDeck.Integrations.SystemActions;
 using ControlDeck.Monitoring;
 
 namespace ControlDeck.Integrations;
+
+internal sealed record ActionNotice(string Key, params object?[] Arguments);
 
 internal sealed class ActionRuntime : IDisposable
 {
@@ -35,6 +38,12 @@ internal sealed class ActionRuntime : IDisposable
             var states = new Dictionary<string, string>(StringComparer.Ordinal);
             try { AudioControls.Read(states); }
             catch (Exception error) { Debug.WriteLine(error); }
+            if (store.Configuration.Profiles.SelectMany(profile => profile.Pages).SelectMany(page => page.Keys)
+                .Any(key => DiscordVolume.IsVolume(key.Action)))
+            {
+                try { DiscordVolume.Read(states); }
+                catch (Exception error) { Debug.WriteLine(error); }
+            }
             try { await media.Read(states, stopping); }
             catch (Exception error) { Debug.WriteLine(error); }
             Volatile.Write(ref actionStates, states);
@@ -76,34 +85,37 @@ internal sealed class ActionRuntime : IDisposable
         finally { System.Threading.Monitor.Exit(obsGate); }
     }
 
-    public async Task<LocalizedError?> Execute(DeckKey key, Func<bool> isCurrent, CancellationToken cancel)
+    public async Task<(LocalizedError? Error, ActionNotice? Notice)> Execute(DeckKey key, Func<bool> isCurrent, CancellationToken cancel)
     {
-        if (!execution.Wait(0)) return new("error.busy");
+        if (!execution.Wait(0)) return (new("error.busy"), null);
         try
         {
             cancel.ThrowIfCancellationRequested();
-            if (!isCurrent()) return new("error.outdated");
+            if (!isCurrent()) return (new("error.outdated"), null);
             if (key.Action.StartsWith("audio.")) AudioControls.Execute(key.Action, key.Argument);
+            else if (key.Action.StartsWith("discord.", StringComparison.Ordinal))
+                return (null, await DiscordActions.Execute(key, cancel));
             else if (key.Action.StartsWith("obs."))
             {
-                if (!System.Threading.Monitor.TryEnter(obsGate)) return new("error.obsBusy");
+                if (!System.Threading.Monitor.TryEnter(obsGate)) return (new("error.obsBusy"), null);
                 try { obs.Execute(key); }
                 finally { System.Threading.Monitor.Exit(obsGate); }
             }
             else await WindowsActions.Execute(key.Action, key.Argument, cancel);
-            return null;
+            return (null, null);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
             Debug.WriteLine(error);
-            return error switch
+            return (error switch
             {
                 LocalizedError localized => localized,
                 _ when key.Action.StartsWith("obs.") => new("error.obsFailed"),
                 _ when key.Action.StartsWith("audio.") => new("error.audioUnavailable"),
+                _ when key.Action.StartsWith("discord.") => new("discord.failed"),
                 _ => new("error.actionFailed")
-            };
+            }, null);
         }
         finally { execution.Release(); }
     }

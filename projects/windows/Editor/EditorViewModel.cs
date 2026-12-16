@@ -416,6 +416,7 @@ public sealed partial class EditorViewModel : ObservableObject
             .Select(group => new ActionGroup(Strings.Get($"categories.{group.Key}"), group.Key switch
             {
                 "obs" => Symbol.Video,
+                "discord" => Symbol.Chat,
                 "audio" => Symbol.Speaker2,
                 _ => Symbol.Window
             }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new RelayCommand(() => Assign(index, item)))).ToArray(),
