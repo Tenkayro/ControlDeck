@@ -6,6 +6,7 @@
 **/obj/
 **/local.properties
 dist/
+node_modules/
 *.iml
 *.jks
 *.keystore
