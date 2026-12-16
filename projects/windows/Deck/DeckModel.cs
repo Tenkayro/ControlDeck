@@ -1,0 +1,77 @@
+using ControlDeck.Localization;
+using System.Text.Json.Serialization;
+
+namespace ControlDeck.Deck;
+
+public sealed record DeckKey(string Action = "", string Label = "", string Icon = "",
+    string Color = "#2A353D", string Argument = "", string? Image = null);
+
+public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null)
+{
+    public static DeckPage Create(string? name = null) =>
+        new(Guid.NewGuid().ToString("N"), name ?? Strings.Format("deck.pageDefault", 1),
+            Enumerable.Repeat(new DeckKey(), 15).ToArray(), name is null ? "deck.pageDefault" : "");
+
+    [JsonIgnore]
+    public string DisplayName => string.IsNullOrEmpty(NameKey) ? Name : Strings.Format(NameKey, 1);
+}
+
+public sealed record DeckProfile(string Id, string Name, DeckPage[] Pages, string? NameKey = null)
+{
+    public static DeckProfile Create(string? name = null) =>
+        new(Guid.NewGuid().ToString("N"), name ?? Strings.Get("deck.profileDefault"), [DeckPage.Create()],
+            name is null ? "deck.profileDefault" : null);
+
+    [JsonIgnore]
+    public string DisplayName => NameKey is null ? Name : Strings.Get(NameKey);
+}
+
+public sealed record ActionDefinition(string Id, string Icon, string Category, string LegacyIcon, bool HasArgument = false)
+{
+    public string LabelKey => $"action.{Id}.name";
+    public string Name => Strings.Get(LabelKey);
+    public string ArgumentHint => HasArgument ? Strings.Get($"action.{Id}.argument") : "";
+}
+
+public static class ActionCatalog
+{
+    public static readonly ActionDefinition[] Items =
+    [
+        new("obs.record", "Record", "obs", "●"),
+        new("obs.stream", "Live", "obs", "◉"),
+        new("obs.scene", "SlideMultiple", "obs", "▣", true),
+        new("obs.mute", "SpeakerMute", "obs", "◒", true),
+        new("audio.up", "Speaker2", "audio", "＋"),
+        new("audio.down", "Speaker1", "audio", "−"),
+        new("audio.set", "SpeakerSettings", "audio", "◕", true),
+        new("audio.mute", "SpeakerOff", "audio", "◒"),
+        new("audio.mic", "MicOff", "audio", "♩"),
+        new("media.play", "Play", "audio", "⏯"),
+        new("media.next", "Next", "audio", "⏭"),
+        new("media.previous", "Previous", "audio", "⏮"),
+        new("system.program", "AppFolder", "system", "▷", true),
+        new("system.file", "FolderOpen", "system", "▤", true),
+        new("system.web", "Globe", "system", "↗", true),
+        new("system.hotkey", "Keyboard", "system", "⌘", true),
+        new("system.macro", "TextBoxMore", "system", "≡", true)
+    ];
+
+    public static readonly string[] Symbols =
+    [
+        .. Items.Select(item => item.Icon).Distinct(),
+        "Star", "Checkmark", "Heart", "Settings", "WeatherSunny", "Home", "Diamond", "MusicNote2", "Sparkle"
+    ];
+
+    public static ActionDefinition? Find(string id) => Array.Find(Items, item => item.Id == id);
+    public static string Label(DeckKey key) => key.Label.Length > 0 ? key.Label : Find(key.Action)?.Name ?? "";
+    public static string LegacyIcon(DeckKey key) => key.Icon.Length > 0 && !Symbols.Contains(key.Icon)
+        ? key.Icon : Find(key.Action)?.LegacyIcon ?? "";
+    public static string? IconId(DeckKey key) => key.Icon.Length == 0 ? Find(key.Action)?.Icon : key.Icon switch
+    {
+        "★" => "Star", "✓" => "Checkmark", "♡" => "Heart", "⚙" => "Settings", "☀" => "WeatherSunny",
+        "⌂" => "Home", "◆" => "Diamond", "♫" => "MusicNote2", "✦" => "Sparkle",
+        _ => Symbols.Contains(key.Icon) ? key.Icon : Items.FirstOrDefault(item =>
+            item.Id == key.Action && item.LegacyIcon == key.Icon)?.Icon ??
+            Items.FirstOrDefault(item => item.LegacyIcon == key.Icon)?.Icon
+    };
+}

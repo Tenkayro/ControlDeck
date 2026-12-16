@@ -1,0 +1,30 @@
+<Window
+    x:Class="ControlDeck.Editor.ShellWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:icons="using:FluentIcons.WinUI"
+    xmlns:loc="using:ControlDeck.Localization">
+  <Grid x:Name="Root" RequestedTheme="Dark" RowDefinitions="Auto,*">
+    <TitleBar x:Name="Header" Title="{loc:Text Key=app.name}">
+      <TitleBar.IconSource><icons:SymbolIconSource Symbol="Grid" /></TitleBar.IconSource>
+    </TitleBar>
+    <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
+                    IsPaneToggleButtonVisible="False" PaneDisplayMode="LeftCompact" IsPaneOpen="False"
+                    CompactPaneLength="48" SelectionChanged="Navigate">
+      <NavigationView.MenuItems>
+        <NavigationViewItem x:Name="DeckTab" Content="{loc:Text Key=nav.deck}">
+          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="Grid" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Name="DevicesTab" Content="{loc:Text Key=devices.title}">
+          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="PhoneLaptop" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.MenuItems>
+      <NavigationView.FooterMenuItems>
+        <NavigationViewItem x:Name="SettingsTab" Content="{loc:Text Key=app.settings}">
+          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="Settings" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.FooterMenuItems>
+      <ContentControl x:Name="ViewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </NavigationView>
+  </Grid>
+</Window>

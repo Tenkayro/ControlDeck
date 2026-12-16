@@ -1,0 +1,11 @@
+{
+  "name": "controldeck",
+  "private": true,
+  "scripts": {
+    "dev:android": "bun scripts/tasks.ts dev:android",
+    "dev:windows": "bun scripts/tasks.ts dev:windows",
+    "build:android": "bun scripts/tasks.ts build:android",
+    "build:windows": "bun scripts/tasks.ts build:windows",
+    "build:all": "bun scripts/tasks.ts build:all"
+  }
+}

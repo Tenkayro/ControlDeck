@@ -1,0 +1,81 @@
+package com.controldeck.mobile.deck
+
+import org.json.JSONArray
+import org.json.JSONObject
+import com.controldeck.mobile.localization.Strings
+import com.controldeck.mobile.localization.tr
+
+data class DeckKey(
+    val action: String = "",
+    val label: String = "",
+    val icon: String = "",
+    val color: String = "#2A353D",
+    val image: String? = null,
+    val state: String = "",
+    val iconId: String? = null,
+)
+
+data class DeckPage(val id: String, val name: String, val keys: List<DeckKey>)
+data class DeckProfile(val id: String, val name: String, val pages: List<DeckPage>)
+
+data class Configuration(val revision: String, val profiles: List<DeckProfile>) {
+    companion object {
+        fun read(json: JSONObject): Configuration {
+            if (json.getInt("protocol") != 1) throw UnsupportedDeckProtocol()
+            return Configuration(json.getString("revision"), json.getJSONArray("profiles").objects { profile ->
+                val profileName = Strings.lookup(profile.optString("nameKey")) ?: profile.getString("name")
+                DeckProfile(profile.getString("id"), profileName, profile.getJSONArray("pages").objects { page ->
+                    val pageKey = page.optString("nameKey")
+                    val pageName = if (Strings.lookup(pageKey) != null) tr(pageKey, 1) else page.getString("name")
+                    DeckPage(page.getString("id"), pageName, page.getJSONArray("keys").objects { key ->
+                        DeckKey(
+                            action = key.getString("action"),
+                            label = Strings.lookup(key.optString("labelKey")) ?: key.getString("label"),
+                            icon = key.getString("icon"),
+                            color = key.getString("color"),
+                            image = if (key.isNull("image")) null else key.getString("image"),
+                            state = key.getString("state"),
+                            iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    }.also { require(it.size == 15) })
+                }.also { require(it.isNotEmpty()) })
+            }.also { require(it.isNotEmpty()) })
+        }
+
+        private fun <T> JSONArray.objects(read: (JSONObject) -> T): List<T> =
+            List(length()) { index -> read(getJSONObject(index)) }
+    }
+}
+
+data class Hardware(
+    val cpu: Int? = null,
+    val gpu: Int? = null,
+    val ram: Int? = null,
+    val ramGiB: Double? = null,
+    val gpuCelsius: Int? = null,
+) {
+    companion object {
+        fun read(json: JSONObject) = Hardware(
+            json.percent("cpu"), json.percent("gpu"), json.percent("ram"),
+            json.optDouble("ramGiB").takeIf { it.isFinite() },
+            json.optInt("gpuCelsius", -1).takeIf { it in 1..149 },
+        )
+
+        private fun JSONObject.percent(name: String): Int? = optInt(name, -1).takeIf { it in 0..100 }
+    }
+}
+
+enum class Connection { UNPAIRED, PAIRING, CONNECTING, ONLINE, OFFLINE, REVOKED, UNTRUSTED }
+
+data class DeckState(
+    val connection: Connection = Connection.UNPAIRED,
+    val configuration: Configuration? = null,
+    val hardware: Hardware = Hardware(),
+    val states: Map<String, String> = emptyMap(),
+    val pending: Boolean = false,
+)
+
+internal class UnsupportedDeckProtocol : IllegalArgumentException()
+internal const val DEFAULT_ACCENT = "#78E0C1"
+data class LocalPreferences(val light: Boolean = false, val haptics: Boolean = true, val keepAwake: Boolean = false,
+    val accent: String = DEFAULT_ACCENT)

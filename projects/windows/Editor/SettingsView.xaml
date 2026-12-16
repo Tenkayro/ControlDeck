@@ -1,0 +1,71 @@
+<UserControl x:Class="ControlDeck.Editor.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:ControlDeck.Localization" xmlns:icons="using:FluentIcons.WinUI"
+             xmlns:vm="using:ControlDeck.Editor">
+  <UserControl.Resources><vm:VisibleConverter x:Key="Visible" /></UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="680" Padding="20,12,24,24" HorizontalAlignment="Left" Spacing="15">
+      <TextBlock Text="{loc:Text Key=app.settings}" Style="{StaticResource TitleTextBlockStyle}" />
+      <TextBlock Text="{loc:Text Key=app.appearance}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+          <icons:SymbolIcon Symbol="WeatherSunny" FontSize="20" />
+          <TextBlock Grid.Column="1" Text="{loc:Text Key=app.light}" VerticalAlignment="Center" />
+          <ToggleSwitch Grid.Column="2" IsOn="{Binding Light, Mode=TwoWay}" MinWidth="0" OnContent="" OffContent=""
+                        AutomationProperties.Name="{loc:Text Key=app.light}" />
+          <icons:SymbolIcon Grid.Row="1" Symbol="Color" FontSize="20" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{loc:Text Key=app.accent}" VerticalAlignment="Center" />
+          <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <TextBox Text="{Binding AccentHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="7" Width="92"
+                     AutomationProperties.Name="{loc:Text Key=app.accentHex}" />
+            <Button AutomationProperties.Name="{loc:Text Key=app.accent}" ToolTipService.ToolTip="{loc:Text Key=app.accent}">
+              <icons:SymbolIcon Symbol="Color" Foreground="{Binding AccentPreview}" />
+              <Button.Flyout>
+                <Flyout>
+                  <ColorPicker Color="{Binding Accent, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaSliderVisible="False"
+                               IsAlphaTextInputVisible="False" AutomationProperties.Name="{loc:Text Key=app.accent}" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Command="{Binding ResetAccentCommand}" AutomationProperties.Name="{loc:Text Key=app.accentReset}"
+                    ToolTipService.ToolTip="{loc:Text Key=app.accentReset}"><icons:SymbolIcon Symbol="ArrowClockwise" /></Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14,8">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <icons:SymbolIcon Symbol="Window" FontSize="20" />
+          <CheckBox Content="{loc:Text Key=settings.autostart}" IsChecked="{Binding Autostart, Mode=TwoWay}" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <icons:SymbolIcon Symbol="Video" FontSize="18" Foreground="{StaticResource DeckAccent}" />
+        <TextBlock Text="{loc:Text Key=categories.obs}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+      </StackPanel>
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="9">
+          <TextBox Header="{loc:Text Key=settings.obsPort}" Text="{Binding Port, Mode=TwoWay}" MaxLength="5" />
+          <PasswordBox Header="{loc:Text Key=settings.obsPassword}" Password="{Binding Password, Mode=TwoWay}" MaxLength="256"
+                       PlaceholderText="{loc:Text Key=settings.keepPassword}" />
+          <CheckBox Content="{loc:Text Key=settings.clearPassword}" IsChecked="{Binding ClearPassword, Mode=TwoWay}"
+                    IsEnabled="{Binding HasPassword}" />
+        </StackPanel>
+      </Border>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button Command="{Binding SaveCommand}" AutomationProperties.Name="{loc:Text Key=app.save}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <icons:SymbolIcon Symbol="Save" Foreground="{StaticResource DeckAccent}" /><TextBlock Text="{loc:Text Key=app.save}" />
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding HasMessage, Converter={StaticResource Visible}}"
+                   VerticalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

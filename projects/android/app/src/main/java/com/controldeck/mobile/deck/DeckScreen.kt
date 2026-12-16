@@ -1,0 +1,310 @@
+package com.controldeck.mobile.deck
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.controldeck.mobile.network.DeckConnection
+import com.controldeck.mobile.localization.tr
+
+private val dark = darkColorScheme(
+    primary = Color(0xFF78E0C1), onPrimary = Color(0xFF0C3129),
+    background = Color(0xFF161D22), onBackground = Color(0xFFE8F0F3),
+    surface = Color(0xFF1C252C), onSurface = Color(0xFFE8F0F3),
+    onSurfaceVariant = Color(0xFFA6BAC2), outlineVariant = Color(0xFF34454F),
+)
+private val light = lightColorScheme(
+    primary = Color(0xFF126F59), onPrimary = Color.White,
+    background = Color(0xFFF3F6F7), onBackground = Color(0xFF152730),
+    surface = Color.White, onSurface = Color(0xFF152730),
+    onSurfaceVariant = Color(0xFF4C626C), outlineVariant = Color(0xFFD5E0E4),
+)
+
+@Composable
+internal fun DeckScreen(connection: DeckConnection, scan: () -> Unit, keepAwake: (Boolean) -> Unit) {
+    val deck by connection.deck.collectAsStateWithLifecycle()
+    val preferences by connection.preferences.collectAsStateWithLifecycle()
+    val selection by connection.selection.collectAsStateWithLifecycle()
+    val message by connection.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var dialog by remember { mutableStateOf("") }
+
+    LaunchedEffect(preferences.keepAwake) { keepAwake(preferences.keepAwake) }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it, withDismissAction = true)
+            connection.dismissMessage()
+        }
+    }
+    val haptic = LocalHapticFeedback.current
+    val profiles = deck.configuration?.profiles.orEmpty()
+    val profile = profiles.firstOrNull { it.id == selection.first } ?: profiles.firstOrNull()
+    val page = profile?.pages?.firstOrNull { it.id == selection.second } ?: profile?.pages?.firstOrNull()
+    MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (profile != null && page != null) {
+                        Selector(tr("deck.profile"), profile.name, profiles, { it.name }) { connection.select(it, it.pages.first()) }
+                        if (profile.pages.size > 1)
+                            Selector(tr("deck.page"), page.name, profile.pages, { it.name }) { connection.select(profile, it) }
+                    } else {
+                        Text(tr("app.name"), color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Status(deck.connection)
+                    val settingsLabel = tr("app.settings")
+                    TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
+                        contentPadding = PaddingValues(0.dp)) {
+                        FluentIcon("Settings", MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                if (page == null) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (deck.connection == Connection.UNPAIRED || deck.connection == Connection.REVOKED ||
+                            deck.connection == Connection.UNTRUSTED) {
+                            Button(onClick = { dialog = "pair" }) { Text(tr("devices.pair")) }
+                        } else Text(if (deck.connection == Connection.OFFLINE) tr("devices.offlineHint")
+                            else tr("devices.loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    val online = deck.connection == Connection.ONLINE
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        repeat(3) { row ->
+                            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(5) { column ->
+                                    val index = row * 5 + column
+                                    val key = page.keys[index]
+                                    DeckTile(key, deck.states[key.state], deck.states["audio.level"]?.toIntOrNull(), online && !deck.pending && key.action.isNotEmpty(),
+                                        Modifier.weight(1f).fillMaxHeight()) {
+                                        if (profile != null && connection.press(profile, page, index) && preferences.haptics)
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    MonitorBar(deck.hardware)
+                }
+            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(10.dp))
+        }
+
+        when (dialog) {
+            "settings" -> SettingsDialog(preferences, connection.address, connection::setPreferences, { dialog = it })
+            "pair" -> PairDialog(deck.connection, scan, connection::pair) { dialog = "" }
+            "accent" -> AccentDialog(preferences, { connection.setPreferences(preferences.copy(accent = it)) }) { dialog = "settings" }
+            "address" -> AddressDialog(connection.address.orEmpty(), connection::updateAddress) { dialog = "settings" }
+            "forget" -> AlertDialog(
+                onDismissRequest = { dialog = "settings" },
+                title = { Text(tr("devices.forgetTitle")) },
+                text = { Text(tr("devices.forgetHint")) },
+                confirmButton = { TextButton(onClick = { connection.forget(); dialog = "" }) { Text(tr("devices.forget")) } },
+                dismissButton = { TextButton(onClick = { dialog = "settings" }) { Text(tr("app.cancel")) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Status(connection: Connection) {
+    val label = when (connection) {
+        Connection.UNPAIRED -> tr("devices.unpaired")
+        Connection.PAIRING -> tr("devices.pairing")
+        Connection.CONNECTING -> tr("devices.connecting")
+        Connection.ONLINE -> tr("devices.online")
+        Connection.OFFLINE -> tr("devices.offline")
+        Connection.REVOKED -> tr("devices.revoked")
+        Connection.UNTRUSTED -> tr("devices.untrusted")
+    }
+    val color = when (connection) {
+        Connection.ONLINE -> MaterialTheme.colorScheme.primary
+        Connection.REVOKED, Connection.UNTRUSTED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.dp).background(color, CircleShape))
+        Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun <T> Selector(category: String, current: String, options: List<T>, name: (T) -> String, choose: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.height(44.dp),
+            contentPadding = PaddingValues(horizontal = 7.dp)) {
+            Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 125.dp).semantics { contentDescription = tr("deck.selected", category, current) },
+                fontWeight = FontWeight.SemiBold)
+            FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.padding(start = 4.dp), 12.sp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(name(option)) }, onClick = { choose(option); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
+    val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
+    val colors = MaterialTheme.colorScheme
+    val fill = if (!hasContent) colors.surface else remember(key.color) {
+        runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(Color(0xFF2A353D))
+    }
+    val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
+    val active = state == "on"
+    val activeColor = readableAccent(colors.primary, fill, textColor == Color.Black)
+    val outline = if (active) activeColor else colors.outlineVariant
+    val statusText = when (state) {
+        "on" -> when (key.action) {
+            "audio.mute", "audio.mic", "obs.mute" -> tr("status.muted")
+            "obs.record" -> tr("status.recording")
+            "obs.stream" -> tr("status.live")
+            "media.play" -> tr("status.playing")
+            else -> tr("status.active")
+        }
+        "off", null -> ""
+        "unavailable" -> tr("status.unavailable")
+        else -> level?.let { tr("status.percent", it) } ?: state.trimEnd('%', ' ').trim().toIntOrNull()?.let { tr("status.percent", it) }.orEmpty()
+    }
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier.clip(shape).background(fill).border(if (active) 2.dp else 1.dp, outline, shape)
+            .clickable(enabled = enabled && state != "unavailable", role = Role.Button, onClick = press).padding(3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val bitmap = remember(key.image) {
+                key.image?.let {
+                    runCatching {
+                        val bytes = Base64.decode(it, Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+            if (bitmap != null) Image(bitmap, null, Modifier.size(24.dp))
+            else if (hasContent) FluentIcon(key.iconId ?: "Grid", textColor, size = 23.sp)
+            if (key.label.isNotEmpty())
+                Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (statusText.isNotEmpty())
+                Text(statusText, color = if (active) activeColor else textColor, fontSize = 10.sp,
+                    lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun MonitorBar(hardware: Hardware) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Meter(tr("status.cpu"), hardware.cpu, Modifier.weight(1f))
+        Meter(tr("status.gpu"), hardware.gpu, Modifier.weight(1f), hardware.gpuCelsius?.let { tr("status.celsius", it) })
+        Meter(tr("status.ram"), hardware.ram, Modifier.weight(1f), hardware.ramGiB?.let { tr("status.gib", it) })
+    }
+}
+
+@Composable
+private fun Meter(name: String, value: Int?, modifier: Modifier, detail: String? = null) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            val text = value?.let { tr("status.percent", it) } ?: tr("status.noMeasurement")
+            Text(if (detail == null) text else tr("status.meterDetail", text, detail), color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        LinearProgressIndicator(progress = { (value ?: 0) / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp),
+            trackColor = MaterialTheme.colorScheme.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
+    }
+}
+
+
+internal fun parseAccent(value: String): Color = runCatching {
+    Color(android.graphics.Color.parseColor(value)).copy(alpha = 1f)
+}.getOrDefault(Color(0xFF78E0C1))
+
+private fun deckColors(preferences: LocalPreferences): androidx.compose.material3.ColorScheme {
+    val base = if (preferences.light) light else dark
+    val accent = readableAccent(parseAccent(preferences.accent), base.background, preferences.light)
+    val onAccent = if (accent.luminance() > .179f) Color.Black else Color.White
+    val subtle = lerp(base.surface, accent, if (preferences.light) .15f else .23f)
+    return base.copy(primary = accent, onPrimary = onAccent, secondary = accent, onSecondary = onAccent,
+        tertiary = accent, onTertiary = onAccent, primaryContainer = subtle, onPrimaryContainer = base.onSurface,
+        secondaryContainer = subtle, onSecondaryContainer = base.onSurface, surfaceTint = accent,
+        inversePrimary = readableAccent(parseAccent(preferences.accent), base.inverseSurface, !preferences.light))
+}
+
+private fun readableAccent(accent: Color, background: Color, darken: Boolean): Color {
+    var result = accent
+    val lightness = background.luminance()
+    val destination = if (darken) Color.Black else Color.White
+    repeat(25) {
+        val foreground = result.luminance()
+        val contrast = (maxOf(lightness, foreground) + .05f) / (minOf(lightness, foreground) + .05f)
+        if (contrast >= 4.5f) return result
+        result = lerp(result, destination, .15f)
+    }
+    return destination
+}
