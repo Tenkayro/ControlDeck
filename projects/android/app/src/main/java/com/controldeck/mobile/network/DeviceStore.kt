@@ -8,6 +8,7 @@ import android.util.Base64
 import com.controldeck.mobile.deck.Configuration
 import com.controldeck.mobile.deck.DEFAULT_ACCENT
 import com.controldeck.mobile.deck.LocalPreferences
+import com.controldeck.mobile.deck.DeckRotation
 import okhttp3.HttpUrl
 import org.json.JSONObject
 import java.io.File
@@ -81,10 +82,12 @@ internal class DeviceStore(context: Context) {
 
     var preferences: LocalPreferences
         get() = LocalPreferences(values.getBoolean("light", false),
-            values.getBoolean("haptics", true), values.getBoolean("keepAwake", false), values.getString("accent", null) ?: DEFAULT_ACCENT)
+            values.getBoolean("haptics", true), values.getBoolean("keepAwake", false), values.getString("accent", null) ?: DEFAULT_ACCENT,
+            DeckRotation.entries.find { it.name == values.getString("rotation", null) } ?: DeckRotation.AUTO)
         set(value) {
             values.edit().putBoolean("light", value.light).putBoolean("haptics", value.haptics)
-                .putBoolean("keepAwake", value.keepAwake).putString("accent", value.accent).apply()
+                .putBoolean("keepAwake", value.keepAwake).putString("accent", value.accent)
+                .putString("rotation", value.rotation.name).apply()
         }
 
     private fun key(): SecretKey {

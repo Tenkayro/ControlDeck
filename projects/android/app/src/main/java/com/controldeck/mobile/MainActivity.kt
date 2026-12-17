@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 updates = updates,
                 installUpdate = ::installUpdate,
                 scan = { camera.launch(android.Manifest.permission.CAMERA) },
+                rotate = { if (requestedOrientation != it) requestedOrientation = it },
                 keepAwake = { enabled ->
                     if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

@@ -91,7 +91,7 @@ private val light = lightColorScheme(
 
 @Composable
 internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, installUpdate: () -> Unit,
-    scan: () -> Unit, keepAwake: (Boolean) -> Unit) {
+    scan: () -> Unit, rotate: (Int) -> Unit, keepAwake: (Boolean) -> Unit) {
     val deck by connection.deck.collectAsStateWithLifecycle()
     val preferences by connection.preferences.collectAsStateWithLifecycle()
     val selection by connection.selection.collectAsStateWithLifecycle()
@@ -100,6 +100,10 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     val snackbar = remember { SnackbarHostState() }
     var dialog by rememberSaveable { mutableStateOf("") }
 
+    val window = androidx.compose.ui.platform.LocalConfiguration.current
+    val portrait = window.screenHeightDp > window.screenWidthDp
+    val compact = portrait || window.screenWidthDp < 640
+    LaunchedEffect(preferences.rotation) { rotate(preferences.rotation.orientation) }
     LaunchedEffect(preferences.keepAwake) { keepAwake(preferences.keepAwake) }
     LaunchedEffect(update.version, dialog) {
         val version = update.version ?: return@LaunchedEffect
@@ -186,6 +190,20 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                 Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val controls: @Composable () -> Unit = {
+                    Status(deck.connection, pc) { dialog = if (pc == null) "pair" else "connection" }
+                    val rotationLabel = tr("rotation.title")
+                    TextButton(onClick = { dialog = "rotation" },
+                        modifier = Modifier.size(44.dp).semantics { contentDescription = rotationLabel },
+                        contentPadding = PaddingValues(0.dp)) {
+                        DeckIcon("ArrowClockwise", MaterialTheme.colorScheme.primary)
+                    }
+                    val settingsLabel = tr("app.settings")
+                    TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
+                        contentPadding = PaddingValues(0.dp)) {
+                        DeckIcon("Settings", MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (profile != null && selectedPage != null) {
                         if (folderId != null) {
@@ -209,12 +227,11 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (folderId == null || pages.size > 1) Spacer(Modifier.weight(1f))
-                    Status(deck.connection, pc) { dialog = if (pc == null) "pair" else "connection" }
-                    val settingsLabel = tr("app.settings")
-                    TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
-                        contentPadding = PaddingValues(0.dp)) {
-                        DeckIcon("Settings", MaterialTheme.colorScheme.primary)
-                    }
+                    if (!compact) controls()
+                }
+                if (compact) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End) { controls() }
                 }
 
                 if (deck.connection == Connection.DISCONNECTED) {
@@ -237,7 +254,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                         pageSpacing = 8.dp, key = { pageIds[it] }) { screen ->
                         val page = pages[screen]
                         val position = tr("nav.position", screen + 1, pages.size)
-                        DeckGrid(page, deck, !pager.isScrollInProgress, position, press = { index ->
+                        DeckGrid(page, deck, !pager.isScrollInProgress, position, portrait, press = { index ->
                             val tile = page.keys[index]
                             if (tile.isNavigation) {
                                 tap()
@@ -254,6 +271,24 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         }
 
         when (dialog) {
+            "rotation" -> AlertDialog(
+                onDismissRequest = { dialog = "" },
+                title = { Text(tr("rotation.title")) },
+                text = {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                        items(DeckRotation.entries) { mode ->
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.RadioButton) {
+                                dialog = ""
+                                connection.setPreferences(preferences.copy(rotation = mode))
+                            }.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.RadioButton(selected = preferences.rotation == mode, onClick = null)
+                                Text(tr(mode.label), Modifier.padding(start = 12.dp))
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { dialog = "" }) { Text(tr("app.cancel")) } },
+            )
             "connection" -> AlertDialog(
                 onDismissRequest = { dialog = "" },
                 title = { Text(pc.orEmpty()) },
@@ -363,14 +398,15 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
 }
 
 @Composable
-private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, press: (Int) -> Unit) {
+private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, portrait: Boolean, press: (Int) -> Unit) {
     val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        repeat(DECK_ROWS) { row ->
+        val columns = if (portrait) DECK_ROWS else DECK_COLUMNS
+        repeat(if (portrait) DECK_COLUMNS else DECK_ROWS) { row ->
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                repeat(DECK_COLUMNS) { column ->
-                    val index = row * DECK_COLUMNS + column
+                repeat(columns) { column ->
+                    val index = row * columns + column
                     val tile = page.keys.getOrNull(index)
                     val size = Modifier.weight(1f).fillMaxHeight()
                     if (tile == null) Spacer(size)
