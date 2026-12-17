@@ -30,7 +30,7 @@ function Collection({kind, items, selected, removable, folders = []}: {
 }
 
 const categories: Record<string,string> = {
-  navigation: 'FolderOpen', obs: 'ObsStudio', audio: 'Speaker2', discord: 'Discord', system: 'Window'
+  navigation: 'FolderOpen', obs: 'ObsStudio', audio: 'Speaker2', spotify: 'Spotify', discord: 'Discord', system: 'Window'
 }
 
 function Library({actions, index}: {actions: Action[]; index: number}) {
@@ -50,7 +50,7 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
     <div className="library">
       {!groups.size && <p>{t('deck.noActions')}</p>}
       {[...groups].map(([category, items]) =>
-        <details key={category + Boolean(filter)} open={!!filter || category === 'obs'}>
+        <details key={category + Boolean(filter)} open={!!filter}>
           <summary><Icon name={categories[category]} />{t('categories.' + category)}<Icon name="ChevronDown" /></summary>
           {items.map(action => <button key={action.id} title={t('deck.assignHint')}
             onPointerDown={e => beginDrag(e, action.id)}

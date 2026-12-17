@@ -22,6 +22,7 @@ internal sealed class ActionRuntime : IDisposable
     private HardwareStatus hardwareStatus = new();
     private Dictionary<string, string> actionStates = new();
 
+    private readonly Spotify.SpotifyPlayer spotify = new();
     internal DiscordRpc Discord { get; }
 
     public ActionRuntime(LocalStore store)
@@ -57,6 +58,12 @@ internal sealed class ActionRuntime : IDisposable
                 .Any(key => DiscordVolume.IsVolume(key.Action)))
             {
                 try { DiscordVolume.Read(states); }
+                catch (Exception error) { Debug.WriteLine(error); }
+            }
+            var keys = store.Configuration.Profiles.SelectMany(p => p.Pages).SelectMany(p => p.Keys);
+            if (spotify.TimerActive || keys.Any(k => k.Action.StartsWith("spotify.", StringComparison.Ordinal)))
+            {
+                try { await spotify.Read(states, keys.Any(k => k.Action == "spotify.volume"), stopping); }
                 catch (Exception error) { Debug.WriteLine(error); }
             }
             try { await media.Read(states, stopping); }
@@ -109,6 +116,12 @@ internal sealed class ActionRuntime : IDisposable
         {
             cancel.ThrowIfCancellationRequested();
             if (!isCurrent()) return (new("error.outdated"), null);
+            if (key.Action.StartsWith("spotify.", StringComparison.Ordinal))
+            {
+                var result = await spotify.Execute(key, isCurrent, cancel);
+                Request(refresh);
+                return (null, result);
+            }
             if (key.Action.StartsWith("audio.")) AudioControls.Execute(key.Action, key.Argument);
             else if (key.Action.StartsWith("discord.", StringComparison.Ordinal))
             {
@@ -137,6 +150,7 @@ internal sealed class ActionRuntime : IDisposable
                 LocalizedError localized => localized,
                 _ when key.Action.StartsWith("obs.") => new("error.obsFailed"),
                 _ when key.Action.StartsWith("audio.") => new("error.audioUnavailable"),
+                _ when key.Action.StartsWith("spotify.") => new("spotify.failed"),
                 _ when key.Action.StartsWith("discord.") => new("discord.failed"),
                 _ => new("error.actionFailed")
             }, null);

@@ -463,7 +463,7 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
             "obs.record" -> tr("status.recording")
             "obs.recordPause" -> tr("status.paused")
             "obs.stream" -> tr("status.live")
-            "media.play", "obs.media" -> tr("status.playing")
+            "media.play", "spotify.play", "obs.media" -> tr("status.playing")
             else -> tr("status.active")
         }
         "off", null -> ""
