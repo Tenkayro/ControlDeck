@@ -4,12 +4,12 @@ export type Choice = { id: string; name: string }
 export type Action = Choice & { icon: string; category: string }
 export type Tile = {
   index: number; label: string; name: string; symbol: string | null; image: string | null
-  selected: boolean; canRun: boolean; hasContent: boolean; background: string | null; foreground: string | null
+  iconColor: string | null; iconSize: number; selected: boolean; canRun: boolean; hasContent: boolean; background: string | null; foreground: string | null
 }
 export type Deck = {
   profiles: Choice[]; pages: Choice[]; profileId: string; pageId: string; screens: number[]
   selectedScreen: number; tileCountLabel: string; tiles: Tile[]; index: number; keyTitle: string
-  discordChannel: boolean; label: string; icon: string; color: string; argument: string; argumentHint: string
+  iconColor: string | null; iconSize: number; discordChannel: boolean; label: string; icon: string; color: string; argument: string; argumentHint: string
   hasArgument: boolean; multiline: boolean; hasObsOptions: boolean; canBrowseFile: boolean
   canBrowseFolder: boolean; canClear: boolean; canApply: boolean; canOpenFolder: boolean
   navigationTargets: Choice[]; hasNavigationTarget: boolean; navigationTargetLabel: string
@@ -57,7 +57,7 @@ function dispatch() {
 export function send(command: string, value?: unknown, slot?: number, from?: number) {
   if (command === 'tick' && queue.length) return
   const last = queue.at(-1)
-  if (queue.length > 1 && last?.command === command && ['label','color','argument'].includes(command)) {
+  if (queue.length > 1 && last?.command === command && ['label','color','argument','iconSize','iconColor'].includes(command)) {
     last.value = value
     return
   }
@@ -74,7 +74,7 @@ host.addEventListener('message', ({data}) => {
   state = {...state, ...data}
   if (state.deck) {
     for (const {command, value} of queue) {
-      if (['label','argument','color'].includes(command)) state.deck = {...state.deck, [command]: value}
+      if (['label','argument','color','iconSize','iconColor'].includes(command)) state.deck = {...state.deck, [command]: value}
     }
   }
   listeners.forEach(listener => listener())

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace ControlDeck.Deck;
 
 public sealed record DeckKey(string Action = "", string Label = "", string Icon = "",
-    string Color = "#2A353D", string Argument = "", string? Image = null);
+    string Color = "#2A353D", string Argument = "", string? Image = null, int IconSize = 100, string? IconColor = null);
 
 public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null, bool IsFolder = false)
 {
@@ -112,11 +112,13 @@ public static class ActionCatalog
         new("system.macro", "TextBoxMore", "system", "≡", true)
     ];
 
-    public static readonly string[] Symbols =
-    [
-        .. Items.Select(item => item.Icon).Distinct(),
-        "Star", "Checkmark", "Heart", "Settings", "WeatherSunny", "Home", "Diamond", "MusicNote2", "Sparkle"
-    ];
+    public static readonly HashSet<string> Symbols = LoadSymbols();
+
+    private static HashSet<string> LoadSymbols()
+    {
+        using var stream = typeof(ActionCatalog).Assembly.GetManifestResourceStream("ControlDeck.Icons.json")!;
+        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!.Keys.ToHashSet();
+    }
 
     public static ActionDefinition? Find(string id) => Array.Find(Items, item => item.Id == id);
     public static string Label(DeckKey key, string? defaultLabel = null) =>

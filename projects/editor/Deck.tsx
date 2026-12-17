@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { beginDrag } from './drag'
 import { edit, send, t, type Action, type Choice, type Deck } from './bridge'
-import { Icon } from './Icon'
+import { Icon, IconPicker } from './Icon'
 
 function Collection({kind, items, selected, removable}: {
   kind: 'Profile' | 'Page'; items: Choice[]; selected: string; removable: boolean
@@ -24,7 +24,7 @@ function Collection({kind, items, selected, removable}: {
 }
 
 const categories: Record<string,string> = {
-  navigation: 'FolderOpen', obs: 'Video', audio: 'Speaker2', discord: 'Chat', system: 'Window'
+  navigation: 'FolderOpen', obs: 'ObsStudio', audio: 'Speaker2', discord: 'Discord', system: 'Window'
 }
 
 function Library({actions, index}: {actions: Action[]; index: number}) {
@@ -39,7 +39,7 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
   }
   return <aside>
     <h2>{t('deck.actions')}</h2>
-    <div className="search"><input type="search" value={query} onChange={e => search(e.target.value)}
+    <div className="search"><Icon name="Search"/><input type="search" value={query} onChange={e => search(e.target.value)}
       placeholder={t('deck.search')} aria-label={t('deck.search')} /></div>
     <div className="library">
       {!groups.size && <p>{t('deck.noActions')}</p>}
@@ -66,7 +66,7 @@ function Preview({deck}: {deck: Deck}) {
   return <div className="preview">
     {deck.tiles.map(tile => <button key={tile.index} data-slot={tile.index} aria-pressed={tile.selected}
       className="tile" data-empty={!tile.hasContent}
-      style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined}}
+      style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined, "--size":tile.iconSize / 100} as React.CSSProperties}
       aria-label={tile.name} title={tile.name + '\n' + t('editor.move')}
       onClick={() => send('select', undefined, tile.index)}
       onPointerDown={e => tile.hasContent && beginDrag(e, tile.index)}
@@ -95,15 +95,15 @@ function Preview({deck}: {deck: Deck}) {
         }
       }}>
       {tile.image ? <img alt="" src={'data:image/png;base64,' + tile.image} /> :
-        tile.hasContent ? <Icon name={tile.symbol} /> : <span className="empty">+</span>}
+        tile.hasContent ? <Icon name={tile.symbol} color={tile.iconColor}/> : <span className="empty">+</span>}
       {tile.label && <span>{tile.label}</span>}
     </button>)}
     <div ref={menu} className="tile-menu" popover="auto">
-      <button onClick={() => choose('select')}>{t('deck.edit')}</button>
+      <button onClick={() => choose('select')}><Icon name="Pencil"/>{t('deck.edit')}</button>
       <button disabled={!context.canRun} onClick={() => choose('runTile')}><Icon name="Play"/>{t('deck.run')}</button>
       <button disabled={!context.hasContent || !deck.tiles.some(k => !k.hasContent)}
-        onClick={() => choose('duplicateTile')}><Icon name="Collections"/>{t('deck.duplicate')}</button>
-      <button disabled={!context.hasContent} onClick={() => choose('deleteTile')}>{t('app.delete')}</button>
+        onClick={() => choose('duplicateTile')}><Icon name="Copy"/>{t('deck.duplicate')}</button>
+      <button disabled={!context.hasContent} onClick={() => choose('deleteTile')}><Icon name="Trash2"/>{t('app.delete')}</button>
     </div>
   </div>
 }
@@ -119,12 +119,7 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
     </div>
     <div className="fields">
       <label>{t('deck.label')}<input maxLength={40} value={d.label} onChange={e => edit('label', e.target.value)}/></label>
-      <label>{t('deck.icon')}
-        <select value={d.icon} onChange={e => send('icon', e.target.value)}>
-          {d.icon === 'custom' && <option value="custom" disabled>{t('deck.icon')}</option>}
-          {icons.map(icon => <option key={icon.id ?? ''} value={icon.id ?? ''}>{icon.name}</option>)}
-        </select>
-      </label>
+      <IconPicker deck={d} icons={icons}/>
       <button title={t('deck.importIcon')} onClick={() => send('import')}><Icon name="FolderOpen" /></button>
       <input type="color" value={d.color} title={t('deck.color')} aria-label={t('deck.color')}
         onChange={e => edit('color', e.target.value)} />

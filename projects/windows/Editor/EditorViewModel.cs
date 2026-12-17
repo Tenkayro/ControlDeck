@@ -11,7 +11,7 @@ namespace ControlDeck.Editor;
 public sealed record DeckChoice(string Id, string Name);
 public sealed record IconChoice(string? Id, string Name);
 public sealed record TileViewModel(int Index, string Label, string Name, string? Symbol, string? Image,
-    string? Background, string? Foreground, bool Selected, bool HasContent, bool CanRun);
+    string? Background, string? Foreground, bool Selected, bool HasContent, bool CanRun, int IconSize, string? IconColor);
 
 internal interface IEditorDialogs
 {
@@ -46,6 +46,8 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial string KeyTitle { get; set; }
     [ObservableProperty] public partial string Label { get; set; }
     [ObservableProperty] public partial IconChoice? SelectedIcon { get; set; }
+    internal int IconSize { get; private set; }
+    internal string? IconColor { get; private set; }
     [ObservableProperty] public partial Color KeyColor { get; set; }
     [ObservableProperty] public partial string Argument { get; set; }
     [ObservableProperty] public partial string ArgumentHint { get; set; }
@@ -187,7 +189,7 @@ public sealed partial class EditorViewModel : ObservableObject
         return new(slot, title, Strings.Format("deck.keyDescription", slot + 1,
             title.Length == 0 ? Strings.Get("deck.empty") : title), ActionCatalog.IconId(key), key.Image,
             hasColor ? ThemeColors.Hex(color) : null,
-            hasColor ? ThemeColors.UseDarkForeground(color) ? "black" : "white" : null, slot == index, custom, CanRun(key));
+            hasColor ? ThemeColors.UseDarkForeground(color) ? "black" : "white" : null, slot == index, custom, CanRun(key), key.IconSize, key.IconColor);
     }
 
     private bool IsTile(int slot) => slot >= 0 && slot < page.Keys.Length;
@@ -200,6 +202,8 @@ public sealed partial class EditorViewModel : ObservableObject
         KeyTitle = definition?.Name ?? (key.Action.StartsWith("discord.", StringComparison.Ordinal)
             ? Strings.Get("discord.retired") : Strings.Format("deck.key", index + 1));
         Label = key.Label;
+        IconSize = key.IconSize;
+        IconColor = key.IconColor;
         KeyColor = ThemeColors.KeyColor(key.Color);
         Argument = key.Argument;
         var icon = key.Icon.Length == 0 ? null : ActionCatalog.IconId(key);
@@ -328,6 +332,7 @@ public sealed partial class EditorViewModel : ObservableObject
     private DeckKey DraftKey() => page.Keys[index] with
     {
         Label = Label.Trim(), Icon = SelectedIcon?.Id ?? unmatchedIcon ?? "",
+        IconSize = IconSize, IconColor = IconColor,
         Argument = Argument.Trim(), Image = draftImage, Color = $"#{KeyColor.R:X2}{KeyColor.G:X2}{KeyColor.B:X2}"
     };
 

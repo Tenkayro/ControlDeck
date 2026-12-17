@@ -149,7 +149,7 @@ internal fun PairDialog(connection: Connection, scan: () -> Unit, pair: (String)
         },
         dismissButton = {
             TextButton(onClick = { dismiss(); scan() }) {
-                FluentIcon("QrCode", MaterialTheme.colorScheme.primary, Modifier.padding(end = 5.dp))
+                DeckIcon("QrCode", MaterialTheme.colorScheme.primary, Modifier.padding(end = 5.dp))
                 Text(tr("devices.scan"))
             }
         },

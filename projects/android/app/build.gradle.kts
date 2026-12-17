@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
+val deckIcons = tasks.register<Exec>("generateDeckIcons") {
+    workingDir(rootProject.file("../.."))
+    commandLine("bun", "scripts/icons.mjs", "android")
+    inputs.files("../../../scripts/icons.mjs", "../../../shared/icons.json", "../../../bun.lock")
+    outputs.dir(layout.buildDirectory.dir("generated/deckIcons"))
+}
+tasks.named("preBuild") { dependsOn(deckIcons) }
+
 android {
     namespace = "com.controldeck.mobile"
     compileSdk = 36
@@ -23,6 +31,7 @@ android {
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
     }
     sourceSets.named("main") {
+        res.srcDir(layout.buildDirectory.dir("generated/deckIcons").get().asFile)
         assets.srcDirs(rootProject.file("../../shared/localization"), rootProject.file("../../shared/licenses"))
     }
 

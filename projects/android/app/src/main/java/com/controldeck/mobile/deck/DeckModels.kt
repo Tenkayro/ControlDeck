@@ -15,6 +15,8 @@ data class DeckKey(
     val color: String = "#2A353D",
     val image: String? = null,
     val state: String = "",
+    val iconSize: Int = 100,
+    val iconColor: String? = null,
     val iconId: String? = null,
     val target: String? = null,
 ) {
@@ -56,6 +58,8 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>) 
                     color = key.getString("color"),
                     image = if (key.isNull("image")) null else key.getString("image"),
                     state = key.getString("state"),
+                    iconSize = key.optInt("iconSize", 100).coerceIn(60, 160),
+                    iconColor = if (key.isNull("iconColor")) null else key.getString("iconColor"),
                     iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
                     target = if (key.isNull("target")) null else key.getString("target").takeIf { it.isNotBlank() },
                 )

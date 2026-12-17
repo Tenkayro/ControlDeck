@@ -202,12 +202,14 @@ internal sealed class DeckServer : IAsyncDisposable
         var folder = key.Action == NavigationActions.Folder ? NavigationActions.FindFolder(profile, key.Argument) : null;
         return new(key.Action, ActionCatalog.Label(key, folder?.DisplayName),
             key.Label.Length == 0 && folder is null ? ActionCatalog.Find(key.Action)?.LabelKey : null,
-            ActionCatalog.LegacyIcon(key), ActionCatalog.IconId(key), key.Color, key.Image,
+            ActionCatalog.LegacyIcon(key), ActionCatalog.IconId(key), key.Color, key.Image, key.IconSize == 100 ? null : key.IconSize, key.IconColor,
             WireStateId(ActionRuntime.StateId(key)), NavigationActions.HasTarget(key.Action) ? key.Argument : null);
     }
 
     private sealed record WireTile(string Action, string Label, string? LabelKey, string Icon, string? IconId,
-        string Color, string? Image, string State,
+        string Color, string? Image,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IconSize,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconColor, string State,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Target);
 
     internal static DeckKey? FindKey(DeckProfile profile, string? pageId, int index)

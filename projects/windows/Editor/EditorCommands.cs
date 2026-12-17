@@ -12,7 +12,7 @@ public sealed partial class EditorViewModel
         discordChannel = page.Keys[index].Action is "discord.textChannel" or "discord.voiceChannel",
         Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,
         TileCountLabel, Tiles, index, KeyTitle, Label, icon = SelectedIcon?.Id ?? (SelectedIcon == null ? "custom" : ""),
-        color = ThemeColors.Hex(KeyColor), Argument, ArgumentHint, HasArgument, Multiline, HasObsOptions,
+        IconSize, IconColor, color = ThemeColors.Hex(KeyColor), Argument, ArgumentHint, HasArgument, Multiline, HasObsOptions,
         CanBrowseFile, CanBrowseFolder, CanClear, CanApply, CanOpenFolder, NavigationTargets, HasNavigationTarget,
         NavigationTargetLabel, EditStatus, canDeletePage = page.IsFolder || profile.Pages.Count(p => !p.IsFolder) > 1
     };
@@ -57,6 +57,14 @@ public sealed partial class EditorViewModel
             case "argument" when HasArgument && Value().Length <= 2048: Argument = Value(); break;
             case "target" when HasNavigationTarget: SelectedNavigationTarget = NavigationTargets.First(t => t.Id == Value()); break;
             case "color" when ThemeColors.TryHex(Value(), out var color): KeyColor = color; break;
+            case "iconSize" when request.GetProperty("value").GetInt32() is int size and >= 60 and <= 160:
+                IconSize = size;
+                MarkDirty();
+                break;
+            case "iconColor" when Value() == "" || ThemeColors.TryHex(Value(), out _):
+                IconColor = Value() == "" ? null : Value();
+                MarkDirty();
+                break;
             case "icon": SelectedIcon = Icons.First(i => (i.Id ?? "") == Value()); break;
             case "createProfile": await CreateProfile(); break;
             case "renameProfile": await RenameProfile(); break;

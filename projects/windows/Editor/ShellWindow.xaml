@@ -2,11 +2,10 @@
     x:Class="ControlDeck.Editor.ShellWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:icons="using:FluentIcons.WinUI"
     xmlns:loc="using:ControlDeck.Localization">
   <Grid x:Name="Root" RequestedTheme="Dark" RowDefinitions="Auto,*">
     <TitleBar x:Name="Header" Title="{loc:Text Key=app.name}">
-      <TitleBar.IconSource><icons:SymbolIconSource Symbol="Grid" /></TitleBar.IconSource>
+      <TitleBar.IconSource><BitmapIconSource UriSource="ms-appx:///ControlDeck.ico" ShowAsMonochrome="False" /></TitleBar.IconSource>
     </TitleBar>
     <Grid Grid.Row="1">
       <TextBlock x:Name="Failure" Text="{loc:Text Key=editor.failed}" HorizontalAlignment="Center"

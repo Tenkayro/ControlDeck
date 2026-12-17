@@ -191,7 +191,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             val label = tr("nav.back")
                             TextButton(onClick = { tap(); back() }, contentPadding = PaddingValues(0.dp),
                                 modifier = Modifier.size(44.dp).semantics { contentDescription = label }) {
-                                FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.rotate(90f))
+                                DeckIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.rotate(90f))
                             }
                         }
                         Selector(tr("deck.profile"), profile.name, profiles, { it.name }) {
@@ -212,7 +212,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                     val settingsLabel = tr("app.settings")
                     TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
                         contentPadding = PaddingValues(0.dp)) {
-                        FluentIcon("Settings", MaterialTheme.colorScheme.primary)
+                        DeckIcon("Settings", MaterialTheme.colorScheme.primary)
                     }
                 }
 
@@ -295,7 +295,7 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
         Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 125.dp).semantics { contentDescription = tr("deck.selected", category, current) },
             fontWeight = FontWeight.SemiBold)
-        FluentIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.padding(start = 4.dp), 12.sp)
+        DeckIcon("ChevronDown", MaterialTheme.colorScheme.primary, Modifier.padding(start = 4.dp), 12.dp)
     }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(category) },
         text = {
@@ -377,10 +377,14 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
                     }.getOrNull()
                 }
             }
+            val iconSize = (28 * key.iconSize / 100f).dp
+            val iconColor = remember(key.iconColor, textColor) {
+                key.iconColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: textColor
+            }
             if (position != null)
                 Text(position, color = textColor, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            else if (bitmap != null) Image(bitmap, null, Modifier.size(28.dp))
-            else if (hasContent) FluentIcon(key.iconId ?: "Grid", textColor, size = 27.sp)
+            else if (bitmap != null) Image(bitmap, null, Modifier.size(iconSize))
+            else if (hasContent) DeckIcon(key.iconId ?: "Grid", iconColor, size = iconSize)
             if (key.label.isNotEmpty())
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
