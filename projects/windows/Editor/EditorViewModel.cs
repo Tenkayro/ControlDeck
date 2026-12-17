@@ -16,7 +16,6 @@ public sealed record TileViewModel(int Index, string Label, string Name, string?
 internal interface IEditorDialogs
 {
     Task<string?> Name(string title, string initial);
-    Task<int?> TileCount(int current, int maximum);
     Task<bool> Confirm(string title, string message);
     Task<string?> PickImage();
     Task<string?> PickPath(bool folder, bool executable);
@@ -129,7 +128,7 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         if (loading || newValue < 0 || newValue >= page.ScreenCount) return;
         if (!SaveDraft()) { RestoreSelection(() => SelectedScreen = oldValue); return; }
-        index = newValue * DeckPage.TilesPerScreen;
+        index = newValue * page.TilesPerScreen;
         RefreshTiles();
         LoadDraft();
     }
@@ -178,15 +177,15 @@ public sealed partial class EditorViewModel : ObservableObject
             SelectedScreen = -1;
             Screens = Enumerable.Range(1, page.ScreenCount).ToArray();
         });
-        TileCountLabel = Strings.Format("deck.tileCountValue", page.Keys.Length);
+        TileCountLabel = Strings.Format("deck.tileCountValue", page.Keys.Length, page.TilesPerScreen);
     }
 
     private void RefreshTiles()
     {
-        var screen = index / DeckPage.TilesPerScreen;
+        var screen = index / page.TilesPerScreen;
         RestoreSelection(() => SelectedScreen = screen);
-        var start = screen * DeckPage.TilesPerScreen;
-        Tiles = page.Keys.Skip(start).Take(DeckPage.TilesPerScreen)
+        var start = screen * page.TilesPerScreen;
+        Tiles = page.Keys.Skip(start).Take(page.TilesPerScreen)
             .Select((key, position) => CreateTile(start + position, key)).ToArray();
     }
 
@@ -259,7 +258,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (loading) return;
         CanApply = dirty = true;
         if (!preview) return;
-        var position = index % DeckPage.TilesPerScreen;
+        var position = index % page.TilesPerScreen;
         Tiles[position] = CreateTile(index, DraftKey());
     }
 
@@ -398,9 +397,9 @@ public sealed partial class EditorViewModel : ObservableObject
         return true;
     }
 
-    private bool SaveKeys(DeckKey[] keys, DeckPage? addedPage = null)
+    private bool SaveKeys(DeckKey[] keys, DeckPage? addedPage = null, DeckPage? layout = null)
     {
-        var updated = page with { Keys = keys };
+        var updated = (layout ?? page) with { Keys = keys };
         var pages = profile.Pages.Select(item => item.Id == page.Id ? updated : item);
         if (addedPage is not null) pages = pages.Append(addedPage);
         var newProfile = profile with { Pages = pages.ToArray() };
@@ -411,12 +410,14 @@ public sealed partial class EditorViewModel : ObservableObject
         return true;
     }
 
-    private async Task ResizePage()
+    private async Task ResizePage(int count, int capacity, int columns)
     {
+        if (count < 1 || count > DeckServer.MaxTileCount || !DeckPage.ValidLayout(columns, capacity))
+            throw new InvalidDataException();
         if (!SaveDraft()) return;
         var current = page.Keys.Length;
         var title = Strings.Get("deck.tileCount");
-        if (await dialogs.TileCount(current, DeckServer.MaxTileCount) is not { } count || count == current) return;
+        if (count == current && capacity == page.TilesPerScreen && columns == page.Columns) return;
         var empty = new DeckKey();
         if (count < current && page.Keys.Skip(count).Any(key => key != empty) &&
             !await dialogs.Confirm(title, Strings.Get("deck.trimTilesConfirm"))) return;
@@ -424,7 +425,7 @@ public sealed partial class EditorViewModel : ObservableObject
         var keys = new DeckKey[count];
         Array.Copy(page.Keys, keys, Math.Min(count, current));
         if (count > current) Array.Fill(keys, empty, current, count - current);
-        if (!SaveKeys(keys)) return;
+        if (!SaveKeys(keys, layout: page with { Columns = columns, TilesPerScreen = capacity })) return;
         index = count > current ? current : Math.Min(index, count - 1);
         RefreshLayout();
         RefreshTiles();

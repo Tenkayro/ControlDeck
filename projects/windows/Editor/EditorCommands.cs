@@ -19,6 +19,7 @@ public sealed partial class EditorViewModel
         folderSlots = Tiles.Where(t => page.Keys[t.Index].Action == NavigationActions.Folder).Select(t => t.Index),
         discordChannel = page.Keys[index].Action is "discord.textChannel" or "discord.voiceChannel",
         Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,
+        page.Columns, page.TilesPerScreen, tileCount = page.Keys.Length, maxTiles = DeckServer.MaxTileCount,
         TileCountLabel, Tiles, index, KeyTitle, Label, icon = SelectedIcon?.Id ?? (SelectedIcon == null ? "custom" : ""),
         IconSize, IconColor, color = ThemeColors.Hex(KeyColor), Argument, ArgumentHint, HasArgument, Multiline, HasObsOptions,
         CanBrowseFile, CanBrowseFolder, CanClear, CanApply, CanOpenFolder, NavigationTargets, HasNavigationTarget,
@@ -80,7 +81,12 @@ public sealed partial class EditorViewModel
             case "createPage": await CreatePage(); break;
             case "renamePage": await RenamePage(); break;
             case "deletePage": await DeletePage(); break;
-            case "resize": await ResizePage(); break;
+            case "resize":
+                var layout = request.GetProperty("value");
+                if (layout.GetProperty("pageId").GetString() != page.Id) throw new InvalidDataException();
+                await ResizePage(layout.GetProperty("total").GetInt32(), layout.GetProperty("capacity").GetInt32(),
+                    layout.GetProperty("columns").GetInt32());
+                break;
             case "apply": Apply(); break;
             case "clear": Clear(); break;
             case "import": await ImportImage(); break;

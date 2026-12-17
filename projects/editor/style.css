@@ -65,9 +65,15 @@ nav span::before { content: ''; display: inline-block; width: 7px; height: 7px; 
 }
 [popover] button { width: 100%; min-width: 135px; justify-content: start }
 .preview {
-  display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); grid-template-rows: repeat(3,1fr);
-  gap: clamp(6px, .85vw, 13px); margin: 22px 0 8px; aspect-ratio: 2.12; min-height: 224px; width: 100%;
+  --gap: clamp(5px, .7vw, 10px);
+  display: grid; grid-template-columns: repeat(var(--cols),minmax(0,1fr));
+  gap: var(--gap);
+  width: min(100%, calc(var(--cols) * min(148px, 48dvh / var(--rows))));
+  margin: 22px auto 8px;
 }
+.preview > .tile { aspect-ratio: 1; width: 100%; min-height: 0; overflow: hidden; container-type: inline-size }
+.preview > .tile > i { font-size: min(calc(28cqw * var(--size,1)), 52px) }
+.preview > .tile > span:not(.empty) { font-size: clamp(9px, 12cqw, 13px) }
 .tile { position: relative; flex-direction: column; gap: 6px; background: var(--tile); border-color: var(--border); border-radius: 8px; padding: 4px; cursor: grab }
 .tile > * { pointer-events: none }
 .tile[data-empty=true] { background: var(--empty); border-color: var(--line); cursor: pointer }
@@ -239,12 +245,12 @@ progress { display: block; width: 100%; height: 6px; margin: 6px 0 }
   inherits: true;
   initial-value: transparent;
 }
-:is(.canvas,.library,.workspace,.symbols,.scroll,textarea) { --thumb: transparent }
+:is(.canvas,.library,.workspace,.symbols,.scroll,textarea,#layout) { --thumb: transparent }
 :is(.scrolling,.scroll-edge), .app[data-scrollbars=true] * {
   --thumb: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .app[data-reduced=false] :is(.canvas,.library,.workspace,.symbols,.scroll,textarea) {
+  .app[data-reduced=false] :is(.canvas,.library,.workspace,.symbols,.scroll,textarea,#layout) {
     transition: --thumb 260ms cubic-bezier(.2,.8,.25,1);
   }
   .app[data-reduced=false] :is(.scrolling,.scroll-edge) { transition-duration: 90ms }
@@ -267,7 +273,7 @@ progress { display: block; width: 100%; height: 6px; margin: 6px 0 }
   ::-webkit-scrollbar-thumb:active { background-color: var(--accent, #888) }
   select::picker(select) { --thumb: var(--muted) }
 }
-.canvas, .scroll, .library, .symbols, textarea { scrollbar-gutter: stable }
+.canvas, .scroll, .library, .symbols, textarea, #layout { scrollbar-gutter: stable }
 select::picker(select) { scrollbar-gutter: stable }
 @media (max-width: 780px) {
   .workspace { scrollbar-gutter: stable }
@@ -321,3 +327,15 @@ select::picker(select) { scrollbar-gutter: stable }
   .pref-menu button { width: auto; margin: 0; padding-inline: 8px }
   .pref-body { padding: 16px }
 }
+
+#layout { inset: 0; margin: auto; width: min(360px,92vw); max-height: 92dvh; padding: 20px; overflow: auto }
+#layout form { display: grid; gap: 12px; margin: 0 }
+#layout label { display: flex; align-items: center; justify-content: space-between }
+#layout :is(input,select) { width: 92px }
+#layout button { min-width: 0; margin: 0; justify-content: center; color: var(--text); background: var(--control) }
+#layout button:is(:hover,[aria-pressed=true]) { border-color: var(--accent) }
+#layout .primary { background: var(--accent); color: var(--ink) }
+#layout p { text-align: center; min-height: 20px }
+.mini-grid { display: grid; gap: 3px; justify-content: center }
+.mini-grid b { height: 12px; border-radius: 2px; background: var(--line) }
+.mini-grid b[data-used=true] { background: var(--accent) }

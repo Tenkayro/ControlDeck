@@ -75,17 +75,6 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? input.Text.Trim() : null;
     }
 
-    async Task<int?> IEditorDialogs.TileCount(int current, int maximum)
-    {
-        var input = new TextBox { Text = current.ToString(), MinWidth = 160 };
-        var dialog = CreateDialog(Strings.Get("deck.tileCount"), input, Strings.Get("app.save"));
-        input.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled =
-            int.TryParse(input.Text, out var count) && count >= 1 && count <= maximum;
-        dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary && int.TryParse(input.Text, out var selected)
-            && selected >= 1 && selected <= maximum ? selected : null;
-    }
-
     private async Task ChooseDiscordChannel()
     {
         var voice = Model.IsDiscordVoiceChannel;

@@ -62,6 +62,51 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
   </aside>
 }
 
+function LayoutPicker({deck}: {deck: Deck}) {
+  const panel = useRef<HTMLDivElement>(null)
+  const [total, setTotal] = useState(String(deck.tileCount))
+  const [limit, setLimit] = useState(String(deck.tilesPerScreen))
+  const [width, setWidth] = useState(deck.columns)
+  const capacity = Number(limit)
+  const valid = Number.isInteger(capacity) && capacity >= 1 && capacity <= 60
+  const columns = valid ? Math.min(capacity, Math.max(Math.ceil(capacity / 6), width)) : width
+  const rows = Math.ceil(capacity / columns)
+  return <>
+    <button popoverTarget="layout" title={t('deck.layout')} onClick={() => {
+      setTotal(String(deck.tileCount)); setLimit(String(deck.tilesPerScreen)); setWidth(deck.columns)
+    }}><Icon name="Grid"/>{deck.tileCountLabel}</button>
+    <div popover="auto" id="layout" ref={panel}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!valid) return
+        send('resize', {pageId:deck.pageId, total:Number(total), capacity, columns})
+        panel.current?.hidePopover()
+      }}>
+        <h2>{t('deck.layout')}</h2>
+        <div className="row presets">
+          {[[4,2],[5,3],[6,3],[8,4]].map(([x,y]) =>
+            <button type="button" key={x} aria-pressed={x === columns && x*y === capacity}
+              onClick={() => {setLimit(String(x*y)); setWidth(x)}}>{x} × {y}</button>)}
+        </div>
+        <label>{t('deck.tileCount')}<input type="number" min={1} max={deck.maxTiles} required
+          value={total} onChange={event => setTotal(event.target.value)}/></label>
+        <label>{t('deck.perScreen')}<input type="number" min={1} max={60} required
+          value={limit} onChange={event => setLimit(event.target.value)}/></label>
+        <label>{t('deck.columns')}<select value={columns} onChange={event => setWidth(Number(event.target.value))}>
+          {Array.from({length:10},(_,i) => i+1).filter(n => n <= capacity && capacity <= n*6)
+            .map(n => <option key={n}>{n}</option>)}
+        </select></label>
+        {valid && <div className="mini-grid" style={{gridTemplateColumns:'repeat('+columns+', 12px)'}}>
+          {Array.from({length:capacity},(_,i) => <b key={i} data-used={i < Number(total)}/>)}
+        </div>}
+        <p>{valid && Number(total) > 0 && t('deck.layoutSummary').replace('{0}',String(columns))
+          .replace('{1}',String(rows)).replace('{2}',String(Math.ceil(Number(total)/capacity)))}</p>
+        <button className="primary" type="submit">{t('app.apply')}</button>
+      </form>
+    </div>
+  </>
+}
+
 function Preview({deck, song}: {deck: Deck; song: Song | null}) {
   const menu = useRef<HTMLDivElement>(null)
   const [context, setContext] = useState(deck.tiles[0])
@@ -69,7 +114,9 @@ function Preview({deck, song}: {deck: Deck; song: Song | null}) {
     menu.current?.hidePopover()
     send(command, deck.pageId, context.index)
   }
-  return <div className="preview">
+  const columns = deck.columns
+  const rows = Math.ceil(deck.tilesPerScreen / columns)
+  return <div className="preview" style={{'--cols':columns,'--rows':rows} as React.CSSProperties}>
     {deck.tiles.map(tile => <button key={tile.index} data-slot={tile.index} aria-pressed={tile.selected}
       className="tile" data-empty={!tile.hasContent}
       style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined, "--size":tile.iconSize / 100} as React.CSSProperties}
@@ -89,15 +136,15 @@ function Preview({deck, song}: {deck: Deck; song: Song | null}) {
       }}
       onKeyDown={e => {
         if (!e.altKey) return
-        const offsets: Record<string,number> = {ArrowUp:-5, ArrowDown:5, ArrowLeft:-1, ArrowRight:1}
+        const offsets: Record<string,number> = {ArrowUp:-columns, ArrowDown:columns, ArrowLeft:-1, ArrowRight:1}
         const delta = offsets[e.key]
         if (!delta) return
         e.preventDefault()
         const next = tile.index + delta
-        if (Math.abs(delta) === 1 && Math.floor(next/5) !== Math.floor(tile.index/5)) return
+        if (['ArrowLeft','ArrowRight'].includes(e.key) && Math.floor((tile.index % deck.tilesPerScreen + delta)/columns) !== Math.floor((tile.index % deck.tilesPerScreen)/columns)) return
         if (deck.tiles.some(item => item.index === next)) {
           send('move', undefined, next, tile.index)
-          const target = e.currentTarget.parentElement?.children[next % 15] as HTMLButtonElement
+          const target = e.currentTarget.parentElement?.children[next % deck.tilesPerScreen] as HTMLButtonElement
           target?.focus()
         }
       }}>
@@ -189,7 +236,7 @@ export function Workspace({deck: d, actions, icons, status, song}: {song: Song |
         </div>}
         <Preview song={song} key={d.pageId + d.selectedScreen} deck={d}/>
         <div className="row controls">
-          <button onClick={() => send('resize')}><Icon name="Grid"/>{d.tileCountLabel}</button>
+          <LayoutPicker deck={d}/>
           {d.screens.length > 1 && <label>{t('deck.screen')}
             <select value={d.selectedScreen} onChange={e => send('screen', Number(e.target.value))}>
               {d.screens.map(n => <option key={n} value={n-1}>{n}</option>)}

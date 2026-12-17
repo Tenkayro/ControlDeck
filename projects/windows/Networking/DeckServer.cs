@@ -220,10 +220,11 @@ internal sealed class DeckServer : IAsyncDisposable
             id = page.ScreenId(screen),
             name = page.ScreenName(screen),
             nameKey = page.ScreenCount == 1 ? page.NameKey : null,
-            tileCount = Math.Min(DeckPage.TilesPerScreen, page.Keys.Length - screen * DeckPage.TilesPerScreen),
-            // Older Android versions expect exactly 15 entries per wire page.
-            keys = Enumerable.Range(screen * DeckPage.TilesPerScreen, DeckPage.TilesPerScreen)
-                .Select(index => WireKey(index < page.Keys.Length ? page.Keys[index] : EmptyKey, profile))
+            page.Columns, page.TilesPerScreen,
+            tileCount = Math.Min(page.TilesPerScreen, page.Keys.Length - screen * page.TilesPerScreen),
+            // Keep the original 15-entry wire shape for smaller layouts.
+            keys = Enumerable.Range(screen * page.TilesPerScreen, Math.Max(15, page.TilesPerScreen))
+                .Select(index => WireKey(index < page.Keys.Length && index < (screen + 1) * page.TilesPerScreen ? page.Keys[index] : EmptyKey, profile))
         });
 
     private static WireTile WireKey(DeckKey key, DeckProfile? profile = null)
@@ -243,7 +244,7 @@ internal sealed class DeckServer : IAsyncDisposable
 
     internal static DeckKey? FindKey(DeckProfile profile, string? pageId, int index)
     {
-        if (string.IsNullOrEmpty(pageId) || index is < 0 or >= DeckPage.TilesPerScreen) return null;
+        if (string.IsNullOrEmpty(pageId) || index is < 0 or >= DeckPage.MaxPerScreen) return null;
         var separator = pageId.LastIndexOf(':');
         var screen = 0;
         if (separator >= 0)
@@ -253,8 +254,8 @@ internal sealed class DeckServer : IAsyncDisposable
             pageId = pageId[..separator];
         }
         var page = Array.Find(profile.Pages, item => item.Id == pageId);
-        if (page is null || screen >= page.ScreenCount) return null;
-        var slot = screen * DeckPage.TilesPerScreen + index;
+        if (page is null || screen >= page.ScreenCount || index >= page.TilesPerScreen) return null;
+        var slot = screen * page.TilesPerScreen + index;
         return slot < page.Keys.Length ? page.Keys[slot] : null;
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -293,7 +294,6 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             }
                         })
                     }
-                    if (preferences.showMonitor) MonitorBar(deck.hardware, preferences.reduceMotion)
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(10.dp))
@@ -446,25 +446,54 @@ private class GridHistory {
 
 @Composable
 private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, portrait: Boolean, preferences: LocalPreferences, press: (Int) -> Unit) {
+    val columns = if (portrait) page.rows else page.columns
+    val rows = if (portrait) page.columns else page.rows
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gridWidth = maxHeight * columns / rows + 8.dp
+        val sideMonitor = preferences.showMonitor && maxWidth - gridWidth >= 140.dp && maxHeight >= 130.dp
+        if (sideMonitor) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.width(gridWidth)) {
+                    SquareGrid(page, deck, settled, position, columns, rows, preferences, press)
+                }
+                Column(Modifier.width(140.dp).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    MonitorValues(deck.hardware, preferences.reduceMotion, Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f)) {
+                    SquareGrid(page, deck, settled, position, columns, rows, preferences, press)
+                }
+                if (preferences.showMonitor) MonitorBar(deck.hardware, preferences.reduceMotion)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquareGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String,
+    columns: Int, rows: Int, preferences: LocalPreferences, press: (Int) -> Unit) {
     val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
-    val history = remember(page.id, portrait) { GridHistory() }
+    val history = remember(page.id, columns, rows) { GridHistory() }
     val slots = remember(history, page.keys) { history.match(page.keys) }
     SideEffect { history.slots = slots }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (portrait) DECK_ROWS else DECK_COLUMNS
-        val rows = if (portrait) DECK_COLUMNS else DECK_ROWS
-        val gap = 7.dp
-        val width = (maxWidth - gap * (columns - 1)) / columns
-        val height = (maxHeight - gap * (rows - 1)) / rows
+        val gap = minOf(7.dp, maxWidth / columns / 10, maxHeight / rows / 10)
+        val side = minOf((maxWidth + gap) / columns, (maxHeight + gap) / rows) - gap
+        val step = side + gap
+        val left = (maxWidth + gap - step * columns) / 2
+        val top = (maxHeight + gap - step * rows) / 2
         val density = androidx.compose.ui.platform.LocalDensity.current
         slots.forEachIndexed { index, slot ->
             val target = with(density) {
-                IntOffset(((width + gap) * (index % columns)).roundToPx(),
-                    ((height + gap) * (index / columns)).roundToPx())
+                IntOffset((left + step * (index % columns)).roundToPx(),
+                    (top + step * (index / columns)).roundToPx())
             }
             val tile = slot.tile
-            val size = Modifier.size(width, height)
+            val size = Modifier.size(side)
             if (!tile.hasContent) {
                 val shape = RoundedCornerShape(7.dp)
                 Box(size.offset { target }.background(MaterialTheme.colorScheme.surfaceContainerLowest, shape)
@@ -483,7 +512,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
                 val moving by remember(target) { androidx.compose.runtime.derivedStateOf { location.value != target } }
                 val animated = size.zIndex(if (moving) 1f else 0f).offset { location.value }
                     .graphicsLayer { scaleX = entrance.value; scaleY = entrance.value }
-                DeckTile(tile, song, preferences, deck.states[tile.state], level, enabled && !moving, animated,
+                DeckTile(tile, song, preferences, deck.states[tile.state], level, enabled && !moving, animated, side,
                     position = position.takeIf { counter }) { press(index) }
             }
         }
@@ -491,7 +520,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
 }
 
 @Composable
-private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
+private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, side: androidx.compose.ui.unit.Dp, position: String?,
     press: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val fill = if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
@@ -565,7 +594,7 @@ private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, s
                     }.getOrNull()
                 }
             }
-            val iconSize = (28 * key.iconSize / 100f).dp
+            val iconSize = minOf(side * .48f, minOf(54.dp, side * .32f) * (key.iconSize / 100f))
             val iconColor = remember(key.iconColor, textColor) {
                 key.iconColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: textColor
             }
@@ -573,7 +602,7 @@ private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, s
                 Text(position, color = textColor, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else if (bitmap != null) Image(bitmap, null, Modifier.size(iconSize))
             else DeckIcon(key.iconId ?: "Grid", if (active && key.iconColor == null) activeColor else iconColor, size = iconSize)
-            if (key.label.isNotEmpty())
+            if (key.label.isNotEmpty() && (side >= 46.dp || statusText.isEmpty()))
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (statusText.isNotEmpty())
@@ -586,10 +615,15 @@ private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, s
 @Composable
 private fun MonitorBar(hardware: Hardware, reduceMotion: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Meter(reduceMotion, tr("status.cpu"), hardware.cpu, Modifier.weight(1f))
-        Meter(reduceMotion, tr("status.gpu"), hardware.gpu, Modifier.weight(1f), hardware.gpuCelsius?.let { tr("status.celsius", it) })
-        Meter(reduceMotion, tr("status.ram"), hardware.ram, Modifier.weight(1f), hardware.ramGiB?.let { tr("status.gib", it) })
+        MonitorValues(hardware, reduceMotion, Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun MonitorValues(hardware: Hardware, reduceMotion: Boolean, modifier: Modifier) {
+    Meter(reduceMotion, tr("status.cpu"), hardware.cpu, modifier)
+    Meter(reduceMotion, tr("status.gpu"), hardware.gpu, modifier, hardware.gpuCelsius?.let { tr("status.celsius", it) })
+    Meter(reduceMotion, tr("status.ram"), hardware.ram, modifier, hardware.ramGiB?.let { tr("status.gib", it) })
 }
 
 @Composable

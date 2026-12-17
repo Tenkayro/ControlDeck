@@ -6,14 +6,18 @@ namespace ControlDeck.Deck;
 public sealed record DeckKey(string Action = "", string Label = "", string Icon = "",
     string Color = "#2A353D", string Argument = "", string? Image = null, int IconSize = 100, string? IconColor = null);
 
-public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null, bool IsFolder = false)
+public sealed record DeckPage(string Id, string Name, DeckKey[] Keys, string? NameKey = null, bool IsFolder = false,
+    int Columns = 5, int TilesPerScreen = 15)
 {
-    public const int Columns = 5;
-    public const int TilesPerScreen = Columns * 3;
+    public const int MaxColumns = 10;
+    public const int MaxRows = 6;
+    public const int MaxPerScreen = MaxColumns * MaxRows;
+    public static bool ValidLayout(int columns, int capacity) =>
+        columns is >= 1 and <= MaxColumns && capacity >= columns && capacity <= columns * MaxRows;
 
     public static DeckPage Create(string? name = null) =>
         new(Guid.NewGuid().ToString("N"), name ?? Strings.Format("deck.pageDefault", 1),
-            Enumerable.Repeat(new DeckKey(), TilesPerScreen).ToArray(), name is null ? "deck.pageDefault" : "");
+            Enumerable.Repeat(new DeckKey(), 15).ToArray(), name is null ? "deck.pageDefault" : "");
 
     [JsonIgnore]
     public int ScreenCount => (Keys.Length + TilesPerScreen - 1) / TilesPerScreen;

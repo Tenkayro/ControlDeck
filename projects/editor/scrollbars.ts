@@ -20,7 +20,7 @@ function hover(panel: HTMLElement | null) {
 }
 document.addEventListener('pointermove', event => {
   if (event.pointerType !== 'mouse' || event.buttons || !(event.target instanceof Element)) return
-  const panel = event.target.closest<HTMLElement>('.scroll,.canvas,.library,.symbols,textarea,.workspace')
+  const panel = event.target.closest<HTMLElement>('.scroll,.canvas,.library,.symbols,#layout,textarea,.workspace')
   if (!panel) return hover(null)
   const rect = panel.getBoundingClientRect()
   const vertical = rect.right - event.clientX <= 12 && panel.scrollHeight > panel.clientHeight

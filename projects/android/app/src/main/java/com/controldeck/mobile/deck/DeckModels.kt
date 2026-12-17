@@ -24,7 +24,7 @@ data class DeckKey(
     val isNavigation get() = action.startsWith("nav.")
 }
 
-data class DeckPage(val id: String, val name: String, val keys: List<DeckKey>)
+data class DeckPage(val id: String, val name: String, val keys: List<DeckKey>, val columns: Int, val rows: Int)
 data class DeckProfile(
     val id: String,
     val name: String,
@@ -48,7 +48,9 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>, 
         private fun readPages(pages: JSONArray): List<DeckPage> = pages.objects { page ->
             val pageKey = page.optString("nameKey")
             val pageName = if (Strings.lookup(pageKey) != null) tr(pageKey, 1) else page.getString("name")
-            val capacity = DECK_COLUMNS * DECK_ROWS
+            val columns = page.optInt("columns", DECK_COLUMNS)
+            val capacity = page.optInt("tilesPerScreen", DECK_COLUMNS * DECK_ROWS)
+            require(columns in 1..10 && capacity in columns..(columns * 6))
             val tileCount = page.optInt("tileCount", capacity)
             require(tileCount in 1..capacity)
             DeckPage(page.getString("id"), pageName, page.getJSONArray("keys").objects { key ->
@@ -64,7 +66,7 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>, 
                     iconId = key.optString("iconId").takeIf { it.isNotBlank() && it != "null" },
                     target = if (key.isNull("target")) null else key.getString("target").takeIf { it.isNotBlank() },
                 )
-            }.also { require(it.size == capacity) }.take(tileCount))
+            }.also { require(it.size == maxOf(15, capacity)) }.take(tileCount), columns, (capacity + columns - 1) / columns)
         }.also { require(it.isNotEmpty()) }
 
         private fun <T> JSONArray.objects(read: (JSONObject) -> T): List<T> =

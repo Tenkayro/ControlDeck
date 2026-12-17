@@ -9,6 +9,7 @@ export type Tile = {
 export type Deck = {
   parentId: string; needsDiscord: boolean; folderIds: string[]; infoSlots: number[]; songSlots: number[]; folderSlots: number[]
   profiles: Choice[]; pages: Choice[]; profileId: string; pageId: string; screens: number[]
+  columns: number; tilesPerScreen: number; tileCount: number; maxTiles: number
   selectedScreen: number; tileCountLabel: string; tiles: Tile[]; index: number; keyTitle: string
   iconColor: string | null; iconSize: number; discordChannel: boolean; label: string; icon: string; color: string; argument: string; argumentHint: string
   hasArgument: boolean; multiline: boolean; hasObsOptions: boolean; canBrowseFile: boolean
