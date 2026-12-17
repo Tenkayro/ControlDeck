@@ -17,6 +17,18 @@ public sealed partial class ShellWindow
     private SettingsViewModel? settings;
     private bool ready;
     private WebView2? handling;
+    private CancellationTokenSource? discordLink;
+
+    private async Task LinkDiscord(bool connect)
+    {
+        if (discordLink != null) return;
+        using var cancel = new CancellationTokenSource();
+        discordLink = cancel;
+        SendStatus();
+        try { await Task.Run(() => server.Discord.Link(connect, cancel.Token)); }
+        catch (OperationCanceledException) { }
+        finally { discordLink = null; SendStatus(); }
+    }
 
     internal async void OpenEditor()
     {
@@ -70,6 +82,7 @@ public sealed partial class ShellWindow
     internal void ReleaseEditor()
     {
         ready = false;
+        discordLink?.Cancel();
         devices?.Dispose();
         devices = null;
         settings = null;
@@ -91,6 +104,7 @@ public sealed partial class ShellWindow
         var prefs = store.Data.Preferences;
         var accent = ThemeColors.ReadableAccent(prefs.Accent, prefs.Light);
         Send(new { status = new {
+            discord = server.Discord.Status, discordBusy = discordLink != null,
             prefs.Light, accent = ThemeColors.Hex(accent), ink = ThemeColors.UseDarkForeground(accent) ? "black" : "white",
             Model.ServerReady, Model.ServerStatus, updates.Status, updates.HasUpdate, updates.IsBusy
         }});
@@ -137,7 +151,11 @@ public sealed partial class ShellWindow
             else if (command == "install" && updates.InstallCommand.CanExecute(null))
                 _ = updates.InstallCommand.ExecuteAsync(null);
             else if (devices is { } d) await DeviceCommand(d, command, request);
+            else if (settings != null && command is "discordConnect" or "discordDisconnect")
+                _ = LinkDiscord(command == "discordConnect");
+            else if (settings != null && command == "discordCancel") discordLink?.Cancel();
             else if (settings is { } s) SettingsCommand(s, command, request);
+            else if (command == "discordChannel") await ChooseDiscordChannel();
             else await Model.Handle(command, request);
 
             if (sender != browser) return;
@@ -154,7 +172,7 @@ public sealed partial class ShellWindow
         catch (Exception error)
         {
             System.Diagnostics.Debug.WriteLine(error.GetType().Name);
-            if (sender == browser) Send(new { error = Strings.Get("editor.commandFailed"), done = true });
+            if (sender == browser) Send(new { error = error is LocalizedError localized ? localized.Message : Strings.Get("editor.commandFailed"), done = true });
         }
         finally { if (handling == sender) handling = null; }
     }

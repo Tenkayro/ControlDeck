@@ -9,7 +9,7 @@ export type Tile = {
 export type Deck = {
   profiles: Choice[]; pages: Choice[]; profileId: string; pageId: string; screens: number[]
   selectedScreen: number; tileCountLabel: string; tiles: Tile[]; index: number; keyTitle: string
-  label: string; icon: string; color: string; argument: string; argumentHint: string
+  discordChannel: boolean; label: string; icon: string; color: string; argument: string; argumentHint: string
   hasArgument: boolean; multiline: boolean; hasObsOptions: boolean; canBrowseFile: boolean
   canBrowseFolder: boolean; canClear: boolean; canApply: boolean; canOpenFolder: boolean
   navigationTargets: Choice[]; hasNavigationTarget: boolean; navigationTargetLabel: string
@@ -24,6 +24,7 @@ export type Preferences = {
   port: string; hasPassword: boolean; message: string; obsMessage: string
 }
 export type Status = {
+  discord: { linked: boolean; account: string | null; message: string | null }; discordBusy: boolean
   light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string
   status: string; hasUpdate: boolean; isBusy: boolean
 }

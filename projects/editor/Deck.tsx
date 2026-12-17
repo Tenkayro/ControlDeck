@@ -116,6 +116,9 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
       <input type="color" value={d.color} title={t('deck.color')} aria-label={t('deck.color')}
         onChange={e => edit('color', e.target.value)} />
     </div>
+    {d.discordChannel && <button onClick={() => send('discordChannel')}>
+      <Icon name="Chat"/>{t(d.argument ? 'discord.changeChannel' : 'discord.chooseChannel')}
+    </button>}
     {d.hasObsOptions && <button onClick={() => send('obs')}>{t('obs.configure')}</button>}
     {d.hasNavigationTarget && <div className="row bottom">
       <label>{d.navigationTargetLabel}

@@ -7,6 +7,7 @@ public sealed partial class EditorViewModel
 {
     internal object Snapshot() => new
     {
+        discordChannel = page.Keys[index].Action is "discord.textChannel" or "discord.voiceChannel",
         Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,
         TileCountLabel, Tiles, index, KeyTitle, Label, icon = SelectedIcon?.Id ?? (SelectedIcon == null ? "custom" : ""),
         color = ThemeColors.Hex(KeyColor), Argument, ArgumentHint, HasArgument, Multiline, HasObsOptions,

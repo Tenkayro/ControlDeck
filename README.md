@@ -30,9 +30,11 @@ Drag an **OBS Studio** action onto the deck. Use **Configure OBS action** to cho
 
 ## Discord
 
-Sign in to the Discord desktop app as usual. ControlDeck uses channel links, Discord shortcuts, and Windows audio sessions. In **Discord → User Settings → Keybinds**, configure your global shortcuts for Push to Talk, Push to Mute, Toggle VAD, and any additional actions your client offers. Enter the same shortcuts on the corresponding ControlDeck tiles. Hold the talk or mute tile on Android and release it to stop. Use the built-in mute and deafen shortcuts with Discord in the foreground, or configure your own global shortcuts. The mentions/inbox shortcut also uses the foreground Discord window.
+Open the signed Discord desktop app on Windows. Select **Settings → Discord → Connect Discord** in ControlDeck and approve the request in Discord. Access to Discord RPC depends on Discord approval or tester access. Use **Choose channel** on a voice or text key to select a server and channel. Leave an existing voice channel before joining another. Mute, deafen and voice input mode use local RPC. Discord may restore the previous voice settings when ControlDeck disconnects.
 
-For text and voice tiles, paste the exact channel link copied from Discord. A voice link opens that channel so you can join in Discord. The soundboard tile opens the game's Discord overlay soundboard. An active server invite lets ControlDeck display approximate member counts. Volume tiles adjust Discord's Windows playback sessions, and the mixer tile opens Windows' volume and device settings. Direct server/channel enumeration, direct voice join, playing individual Discord soundboard sounds, notification data, and per-user volume require Discord-approved client access.
+**Disconnect** removes the local encrypted tokens. To revoke access at Discord, also remove ControlDeck from **User Settings → Authorized Apps**. Windows playback volume and mixer controls work independently. Server statistics still use a Discord invite. Reassign legacy shortcut-only tiles in the editor.
+
+Developer setup for application `1583070596084797512`: enable **OAuth2 → Public Client**, add `http://127.0.0.1/callback` under **Redirects**, and arrange access to `rpc`, `rpc.voice.read` and `rpc.voice.write`. The client uses IPC authorization with S256 PKCE. No bot or client secret is needed.
 
 ## Make the deck yours
 

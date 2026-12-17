@@ -22,7 +22,13 @@ internal sealed class ActionRuntime : IDisposable
     private HardwareStatus hardwareStatus = new();
     private Dictionary<string, string> actionStates = new();
 
-    public ActionRuntime(LocalStore store) => this.store = store;
+    internal DiscordRpc Discord { get; }
+
+    public ActionRuntime(LocalStore store)
+    {
+        this.store = store;
+        Discord = new(store.DirectoryPath);
+    }
     public HardwareStatus Hardware => Volatile.Read(ref hardwareStatus);
     public IReadOnlyDictionary<string, string> States => Volatile.Read(ref actionStates);
 
@@ -94,7 +100,7 @@ internal sealed class ActionRuntime : IDisposable
             if (!isCurrent()) return (new("error.outdated"), null);
             if (key.Action.StartsWith("audio.")) AudioControls.Execute(key.Action, key.Argument);
             else if (key.Action.StartsWith("discord.", StringComparison.Ordinal))
-                return (null, await DiscordActions.Execute(key, cancel));
+                return (null, await DiscordActions.Execute(Discord, key, isCurrent, cancel));
             else if (key.Action.StartsWith("obs."))
             {
                 if (!System.Threading.Monitor.TryEnter(obsGate)) return (new("error.obsBusy"), null);
@@ -123,6 +129,7 @@ internal sealed class ActionRuntime : IDisposable
     public void Dispose()
     {
         lock (obsGate) obs.Dispose();
+        Discord.Dispose();
         hardware.Dispose();
         execution.Dispose();
     }

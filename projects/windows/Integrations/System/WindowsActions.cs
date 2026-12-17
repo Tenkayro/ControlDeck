@@ -9,9 +9,6 @@ namespace ControlDeck.Integrations.SystemActions;
 
 internal static class WindowsActions
 {
-    private static readonly object InputGate = new();
-    private static ushort[]? held;
-
     public static async Task Execute(string action, string argument, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
@@ -142,40 +139,9 @@ internal static class WindowsActions
     {
         var events = keys.Select(key => MakeInput(key, false))
             .Concat(keys.Reverse().Select(key => MakeInput(key, true))).ToArray();
-        lock (InputGate)
-        {
-            if (held is not null) throw new LocalizedError("discord.holdBusy");
-            if (Inject(events)) return;
-            Release(keys);
-            throw new LocalizedError("error.inputBlocked");
-        }
-    }
-
-    internal static void SendShortcut(string chord) => Send(ParseChord(chord));
-
-    internal static Action HoldShortcut(string chord)
-    {
-        var keys = ParseChord(chord);
-        lock (InputGate)
-        {
-            if (held is not null) throw new LocalizedError("discord.holdBusy");
-            if (!Inject(keys.Select(key => MakeInput(key, false)).ToArray()))
-            {
-                Release(keys);
-                throw new LocalizedError("error.inputBlocked");
-            }
-            held = keys;
-        }
-
-        return () =>
-        {
-            lock (InputGate)
-            {
-                if (!ReferenceEquals(held, keys)) return;
-                Release(keys);
-                held = null;
-            }
-        };
+        if (Inject(events)) return;
+        Release(keys);
+        throw new LocalizedError("error.inputBlocked");
     }
 
     private static void Release(ushort[] keys) => Inject(keys.Reverse().Select(key => MakeInput(key, true)).ToArray());

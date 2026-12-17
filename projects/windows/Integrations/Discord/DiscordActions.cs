@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ControlDeck.Deck;
@@ -15,16 +14,10 @@ internal static partial class DiscordActions
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(5) };
 
-    internal static bool IsHold(string action) => action is "discord.pushToTalk" or "discord.pushToMute";
-
-    internal static async Task<ActionNotice?> Execute(DeckKey key, CancellationToken stopping)
+    internal static async Task<ActionNotice?> Execute(DiscordRpc rpc, DeckKey key, Func<bool> isCurrent, CancellationToken stopping)
     {
         switch (key.Action)
         {
-            case "discord.textChannel":
-            case "discord.voiceChannel":
-                WindowsActions.Open(ChannelLink(key.Argument));
-                break;
             case "discord.devices":
                 WindowsActions.Open("ms-settings:apps-volume");
                 break;
@@ -35,41 +28,11 @@ internal static partial class DiscordActions
             case "discord.volumeSet":
                 DiscordVolume.Execute(key.Action, key.Argument);
                 break;
-            case "discord.inbox":
-                Send("Ctrl+I", requireForeground: true);
-                break;
-            case "discord.mute":
-            case "discord.deafen":
-            case "discord.soundboard":
-                var fallback = key.Action switch
-                {
-                    "discord.mute" => "Ctrl+Shift+M",
-                    "discord.deafen" => "Ctrl+Shift+D",
-                    _ => "Ctrl+Oem3"
-                };
-                var usesDefault = string.IsNullOrWhiteSpace(key.Argument);
-                Send(usesDefault ? fallback : key.Argument, usesDefault && key.Action != "discord.soundboard");
-                break;
-            case "discord.video":
-            case "discord.stream":
-            case "discord.voiceMode":
-                Send(RequireChord(key.Argument), requireForeground: false);
-                break;
-            case "discord.pushToTalk":
-            case "discord.pushToMute":
-                throw new LocalizedError("discord.holdNeedsUpdate");
             default:
-                throw new LocalizedError("error.unavailable");
+                await rpc.Execute(key, isCurrent, stopping);
+                break;
         }
         return null;
-    }
-
-    internal static Action BeginHold(DeckKey key)
-    {
-        if (!IsHold(key.Action)) throw new LocalizedError("error.unavailable");
-        var shortcut = RequireChord(key.Argument);
-        if (ProcessIds().Count == 0) throw new LocalizedError("discord.offline");
-        return WindowsActions.HoldShortcut(shortcut);
     }
 
     internal static string ChannelLink(string value)
@@ -131,27 +94,6 @@ internal static partial class DiscordActions
         return ids;
     }
 
-    private static void Send(string chord, bool requireForeground)
-    {
-        var ids = ProcessIds();
-        if (ids.Count == 0) throw new LocalizedError("discord.offline");
-        if (requireForeground)
-        {
-            GetWindowThreadProcessId(GetForegroundWindow(), out var id);
-            if (!ids.Contains(id)) throw new LocalizedError("discord.foreground");
-        }
-        WindowsActions.SendShortcut(chord);
-    }
-
-    private static string RequireChord(string chord) => !string.IsNullOrWhiteSpace(chord)
-        ? chord : throw new LocalizedError("discord.configureShortcut");
-
     [GeneratedRegex("\\A[A-Za-z0-9_-]{1,32}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex InvitePattern();
-
-    [DllImport("user32.dll")]
-    private static extern nint GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 }

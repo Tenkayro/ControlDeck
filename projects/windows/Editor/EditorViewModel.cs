@@ -197,7 +197,8 @@ public sealed partial class EditorViewModel : ObservableObject
         loading = true;
         var key = page.Keys[index];
         var definition = ActionCatalog.Find(key.Action);
-        KeyTitle = definition?.Name ?? Strings.Format("deck.key", index + 1);
+        KeyTitle = definition?.Name ?? (key.Action.StartsWith("discord.", StringComparison.Ordinal)
+            ? Strings.Get("discord.retired") : Strings.Format("deck.key", index + 1));
         Label = key.Label;
         KeyColor = ThemeColors.KeyColor(key.Color);
         Argument = key.Argument;
@@ -258,6 +259,20 @@ public sealed partial class EditorViewModel : ObservableObject
     private void Apply()
     {
         if (SaveDraft()) LoadDraft();
+    }
+
+    internal bool IsDiscordVoiceChannel => page.Keys[index].Action switch
+    {
+        "discord.voiceChannel" => true,
+        "discord.textChannel" => false,
+        _ => throw new InvalidDataException()
+    };
+
+    internal void SetDiscordChannel(string link, string label)
+    {
+        if (Label.Length == 0) Label = label.Length > 40 ? label[..40] : label;
+        Argument = link;
+        Apply();
     }
 
     private async Task ConfigureObs()

@@ -44,11 +44,9 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     private var lastLive = 0L
     private var sequence = 0L
     private var pendingSequence: Long? = null
-    private var activeHold: HeldKey? = null
     private val reconnect = Runnable(::connect)
     private val heartbeat = Runnable(::checkHeartbeat)
     private val commandTimeout = Runnable(::commandTimedOut)
-    private val holdHeartbeat = Runnable(::renewHold)
 
     private val _deck = MutableStateFlow(DeckState(
         connection = if (host == null) Connection.UNPAIRED else Connection.OFFLINE,
@@ -178,44 +176,16 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     }
 
     fun press(profile: DeckProfile, page: DeckPage, index: Int, visibleRevision: String?): Boolean =
-        sendPress("press", profile, page, index, visibleRevision) != null
+        sendPress(profile, page, index, visibleRevision) != null
 
-    fun beginHold(profile: DeckProfile, page: DeckPage, index: Int, visibleRevision: String?): Long? {
-        if (activeHold != null || visibleRevision == null) return null
-        val id = sendPress("holdStart", profile, page, index, visibleRevision) ?: return null
-        activeHold = HeldKey(id, visibleRevision)
-        handler.postDelayed(holdHeartbeat, 400)
-        return id
-    }
-
-    fun endHold(id: Long) {
-        if (activeHold?.id != id) return
-        activeHold = null
-        handler.removeCallbacks(holdHeartbeat)
-        socket?.send(JSONObject().put("type", "holdStop").put("holdId", id).put("sequence", ++sequence).toString())
-    }
-
-    private fun renewHold() {
-        val hold = activeHold ?: return
-        val connection = socket
-        if (connection == null || connection.queueSize() > 0L || _deck.value.configuration?.revision != hold.revision ||
-            SystemClock.elapsedRealtime() - lastLive > 1500L || lease.isEmpty()) {
-            endHold(hold.id)
-            return
-        }
-        val request = JSONObject().put("type", "holdRenew").put("holdId", hold.id).put("sequence", ++sequence)
-            .put("revision", hold.revision).put("lease", lease)
-        if (connection.send(request.toString())) handler.postDelayed(holdHeartbeat, 400) else endHold(hold.id)
-    }
-
-    private fun sendPress(type: String, profile: DeckProfile, page: DeckPage, index: Int, visibleRevision: String?): Long? {
+    private fun sendPress(profile: DeckProfile, page: DeckPage, index: Int, visibleRevision: String?): Long? {
         val connection = socket ?: return null
         val state = _deck.value
         val revision = state.configuration?.revision ?: return null
         if (revision != visibleRevision || state.connection != Connection.ONLINE || pendingSequence != null ||
             SystemClock.elapsedRealtime() - lastLive > 1500L || lease.isEmpty()) return null
         val id = ++sequence
-        val request = JSONObject().put("type", type).put("revision", revision).put("profile", profile.id)
+        val request = JSONObject().put("type", "press").put("revision", revision).put("profile", profile.id)
             .put("page", page.id).put("index", index).put("lease", lease).put("sequence", id)
         if (connection.queueSize() > 0L || !connection.send(request.toString())) {
             disconnect()
@@ -278,7 +248,6 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
         when (message.optString("type")) {
             "configuration" -> if (configuration != null) {
                 lastLive = SystemClock.elapsedRealtime()
-                activeHold?.takeIf { it.revision != configuration.revision }?.let { endHold(it.id) }
                 _deck.value = _deck.value.copy(configuration = configuration)
                 runCatching { store.saveConfiguration(message, pin) }
             }
@@ -294,7 +263,6 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
             "result" -> if (message.optLong("sequence") == pendingSequence) {
                 finishPress()
                 if (!message.isNull("error")) {
-                    endHold(message.optLong("sequence"))
                     _message.value = localizedResult(message, "error") ?: tr("error.actionFailed")
                 } else {
                     localizedResult(message, "notice")?.let { _message.value = it }
@@ -339,7 +307,6 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     }
 
     private fun disconnect() {
-        activeHold?.let { endHold(it.id) }
         val oldSocket = socket
         socket = null
         client?.let { close(it, oldSocket) }
@@ -355,12 +322,10 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     }
 
     private fun commandTimedOut() {
-        pendingSequence?.let(::endHold)
         finishPress()
         _message.value = tr("error.noAck")
     }
 
-    private data class HeldKey(val id: Long, val revision: String)
 
     private fun finishPress() {
         handler.removeCallbacks(commandTimeout)

@@ -34,7 +34,9 @@ internal sealed class DeckServer : IAsyncDisposable
     private readonly ConcurrentDictionary<string, Session> sessions = new();
     private Task? monitoring;
     private Task? obsMonitoring;
+    private Task? discordMonitoring;
     public Pairing Pairing { get; }
+    internal DiscordRpc Discord => runtime.Discord;
     internal string[] ObsChoices(string action, string field, string dependency) => runtime.ObsChoices(action, field, dependency);
 
     public DeckServer(LocalStore store)
@@ -70,6 +72,7 @@ internal sealed class DeckServer : IAsyncDisposable
     {
         await application.StartAsync();
         monitoring = Task.Run(() => runtime.Monitor(stopping.Token));
+        discordMonitoring = Task.Run(() => Discord.Monitor(stopping.Token));
         obsMonitoring = Task.Run(() => runtime.MonitorObs(stopping.Token));
     }
 
@@ -147,7 +150,7 @@ internal sealed class DeckServer : IAsyncDisposable
                 revision = configuration.Revision;
             }
 
-            var states = runtime.States.Concat(runtime.ObsStates)
+            var states = runtime.States.Concat(runtime.ObsStates).Concat(Discord.States)
                 .ToDictionary(pair => WireStateId(pair.Key), pair => pair.Value, StringComparer.Ordinal);
             var lease = session.MakeLease();
             await session.Send(new { type = "live", lease, hardware = runtime.Hardware, states });
@@ -240,29 +243,16 @@ internal sealed class DeckServer : IAsyncDisposable
                 while (!result.EndOfMessage);
 
                 var command = JsonSerializer.Deserialize<PressRequest>(buffer.AsSpan(0, length), LocalStore.Json);
-                if (command?.Type is not ("press" or "holdStart" or "holdRenew" or "holdStop") ||
+                if (command?.Type != "press" ||
                     command.Sequence <= session.LastSequence) continue;
                 session.LastSequence = command.Sequence;
-                if (command.Type == "holdStop")
-                {
-                    if (session.Hold?.Id == command.HoldId) session.ClearHold();
-                    continue;
-                }
-                if (command.Type == "holdRenew")
-                {
-                    if (session.Hold is { } hold && hold.Id == command.HoldId &&
-                        (hold.Revision != command.Revision || !IsCurrent(session, device, command) || !hold.Renew()))
-                        session.ClearHold();
-                    continue;
-                }
                 if (!running.IsCompleted)
                 {
                     await SendResult(session, command.Sequence, new("error.busy"));
                     continue;
                 }
                 await running;
-                if (command.Type == "holdStart") await StartHold(session, device, command);
-                else running = Execute(session, device, command);
+                running = Execute(session, device, command);
             }
         }
         finally
@@ -278,27 +268,6 @@ internal sealed class DeckServer : IAsyncDisposable
         if (key is null) { await SendResult(session, command.Sequence, error); return; }
         var outcome = await Task.Run(() => runtime.Execute(key, () => IsCurrent(session, device, command), session.Token), session.Token);
         await SendResult(session, command.Sequence, outcome.Error, outcome.Notice);
-    }
-
-    private async Task StartHold(Session session, string device, PressRequest command)
-    {
-        var (key, error) = ResolveKey(session, device, command);
-        if (key is not null)
-        {
-            try
-            {
-                if (!DiscordActions.IsHold(key.Action)) throw new LocalizedError("error.unavailable");
-                session.ClearHold();
-                session.Hold = new DiscordHold(command.Sequence, command.Revision!, DiscordActions.BeginHold(key), session.Token);
-            }
-            catch (LocalizedError failure) { error = failure; }
-            catch (Exception failure)
-            {
-                Debug.WriteLine(failure.GetType().Name);
-                error = new("discord.failed");
-            }
-        }
-        await SendResult(session, command.Sequence, error);
     }
 
     private (DeckKey? Key, LocalizedError? Error) ResolveKey(Session session, string device, PressRequest command)
@@ -326,7 +295,7 @@ internal sealed class DeckServer : IAsyncDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         await application.StopAsync(timeout.Token);
         await application.DisposeAsync();
-        try { await Task.WhenAll(monitoring ?? Task.CompletedTask, obsMonitoring ?? Task.CompletedTask); }
+        try { await Task.WhenAll(monitoring ?? Task.CompletedTask, obsMonitoring ?? Task.CompletedTask, discordMonitoring ?? Task.CompletedTask); }
         catch (OperationCanceledException) { }
         runtime.Dispose();
         certificate.Dispose();
@@ -334,7 +303,7 @@ internal sealed class DeckServer : IAsyncDisposable
     }
 
     private sealed record PairRequest(string? Code, string? Name);
-    private sealed record PressRequest(string? Type, string? Revision, string? Profile, string? Page, int Index, string? Lease, long Sequence, long HoldId);
+    private sealed record PressRequest(string? Type, string? Revision, string? Profile, string? Page, int Index, string? Lease, long Sequence);
 
     private sealed class Session(WebSocket socket, CancellationToken connection, CancellationToken shutdown) : IDisposable
     {
@@ -345,7 +314,6 @@ internal sealed class DeckServer : IAsyncDisposable
         public WebSocket Socket { get; } = socket;
         public CancellationToken Token => cancellation.Token;
         public long LastSequence { get; set; }
-        public DiscordHold? Hold { get; set; }
 
         public string MakeLease()
         {
@@ -378,15 +346,8 @@ internal sealed class DeckServer : IAsyncDisposable
 
         public void Dispose()
         {
-            ClearHold();
             sender.Dispose();
             cancellation.Dispose();
-        }
-
-        public void ClearHold()
-        {
-            Hold?.Dispose();
-            Hold = null;
         }
 
         private sealed record Lease(string Id, long Issued);

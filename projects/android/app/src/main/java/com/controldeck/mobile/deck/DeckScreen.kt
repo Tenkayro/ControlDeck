@@ -7,7 +7,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -61,12 +59,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -242,9 +237,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             } else if (connection.press(profile, page, index, deck.configuration?.revision)) {
                                 tap()
                             }
-                        }, beginHold = { index ->
-                            connection.beginHold(profile, page, index, deck.configuration?.revision)?.also { tap() }
-                        }, endHold = connection::endHold)
+                        })
                     }
                     MonitorBar(deck.hardware)
                 }
@@ -316,8 +309,7 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
 }
 
 @Composable
-private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, press: (Int) -> Unit,
-    beginHold: (Int) -> Long?, endHold: (Long) -> Unit) {
+private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, press: (Int) -> Unit) {
     val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -329,13 +321,11 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
                     val size = Modifier.weight(1f).fillMaxHeight()
                     if (tile == null) Spacer(size)
                     else {
-                        val hold = tile.action == "discord.pushToTalk" || tile.action == "discord.pushToMute"
                         val counter = tile.action == "nav.pageNumber"
                         val enabled = settled && tile.action.isNotEmpty() && !counter &&
-                            (tile.isNavigation || (online && (hold || !deck.pending)))
+                            (tile.isNavigation || (online && !deck.pending))
                         DeckTile(tile, deck.states[tile.state], level, enabled, size,
-                            position = position.takeIf { counter },
-                            beginHold = if (hold) ({ beginHold(index) }) else null, endHold = endHold) { press(index) }
+                            position = position.takeIf { counter }) { press(index) }
                     }
                 }
             }
@@ -345,7 +335,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
 
 @Composable
 private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
-    beginHold: (() -> Long?)?, endHold: (Long) -> Unit, press: () -> Unit) {
+    press: () -> Unit) {
     val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
     val fill = if (!hasContent) colors.surfaceContainerLowest else if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
@@ -353,13 +343,12 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
         runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(colors.surface)
     }
     val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
-    var holding by remember(key.action) { mutableStateOf(false) }
-    val active = state == "on" || holding
+    val active = state == "on"
     val activeColor = readableAccent(colors.primary, fill, textColor == Color.Black)
     val outline = if (active) activeColor else colors.outlineVariant
     val statusText = when (state) {
         "on" -> when (key.action) {
-            "audio.mute", "audio.mic", "obs.mute" -> tr("status.muted")
+            "audio.mute", "audio.mic", "obs.mute", "discord.mute" -> tr("status.muted")
             "obs.record" -> tr("status.recording")
             "obs.recordPause" -> tr("status.paused")
             "obs.stream" -> tr("status.live")
@@ -372,23 +361,8 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
     }
     val shape = RoundedCornerShape(7.dp)
     val interactive = enabled && state != "unavailable"
-    val start by rememberUpdatedState(beginHold)
-    val stop by rememberUpdatedState(endHold)
     val behavior = if (position != null) Modifier
-    else if (beginHold == null) Modifier.clickable(enabled = interactive, role = Role.Button, onClick = press)
-    else Modifier.semantics {
-        role = Role.Button
-        if (!interactive) disabled()
-    }.pointerInput(key.action, interactive) {
-        if (interactive) detectTapGestures(onPress = {
-            val id = start?.invoke()
-            if (id != null) {
-                holding = true
-                try { tryAwaitRelease() }
-                finally { holding = false; stop(id) }
-            }
-        })
-    }
+    else Modifier.clickable(enabled = interactive, role = Role.Button, onClick = press)
     Box(
         modifier.clip(shape).background(fill).border(if (active) 2.dp else 1.dp, outline, shape)
             .then(behavior).padding(3.dp),

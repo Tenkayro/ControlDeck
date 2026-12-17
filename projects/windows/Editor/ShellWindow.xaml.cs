@@ -1,5 +1,6 @@
 using ControlDeck.Deck;
 using ControlDeck.Integrations.Obs;
+using ControlDeck.Integrations.Discord;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
 using ControlDeck.Updates;
@@ -32,6 +33,7 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         AppWindow.Resize(new SizeInt32(1110, 770));
         var icon = Path.Combine(AppContext.BaseDirectory, "ControlDeck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
+        server.Discord.Changed += () => DispatcherQueue.TryEnqueue(SendStatus);
         updates.PropertyChanged += (_, _) => SendStatus();
         Model.PropertyChanged += (_, args) =>
         {
@@ -69,6 +71,28 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
         return await dialog.ShowAsync() == ContentDialogResult.Primary && int.TryParse(input.Text, out var selected)
             && selected >= 1 && selected <= maximum ? selected : null;
+    }
+
+    private async Task ChooseDiscordChannel()
+    {
+        var voice = Model.IsDiscordVoiceChannel;
+        var discord = server.Discord;
+        var guild = await Choose("discord.guild", await discord.Choices(null, voice, CancellationToken.None));
+        if (guild == null) return;
+        var channel = await Choose("discord.channel", await discord.Choices(guild.Id, voice, CancellationToken.None));
+        if (channel != null)
+            Model.SetDiscordChannel(DiscordActions.ChannelLink($"https://discord.com/channels/{guild.Id}/{channel.Id}"), channel.Name);
+
+        async Task<DiscordChoice?> Choose(string title, DiscordChoice[] choices)
+        {
+            if (choices.Length == 0) throw new LocalizedError("discord.noChoices");
+            var list = new ListView { ItemsSource = choices, DisplayMemberPath = nameof(DiscordChoice.Name),
+                MaxHeight = 360, MinWidth = 280, SelectionMode = ListViewSelectionMode.Single };
+            var dialog = CreateDialog(Strings.Get(title), list, Strings.Get("app.done"));
+            dialog.IsPrimaryButtonEnabled = false;
+            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem != null;
+            return await dialog.ShowAsync() == ContentDialogResult.Primary ? list.SelectedItem as DiscordChoice : null;
+        }
     }
 
     async Task<string?> IEditorDialogs.ConfigureObs(string action, string argument)

@@ -20,6 +20,20 @@ export function Settings({prefs, status, defaultAccent}: {
   return <main className="scroll">
     <div className="page">
       <h1>{t('app.settings')}</h1>
+      <section>
+        <h2>{t('categories.discord')}</h2>
+        <p role="status">{status.discordBusy ? t('discord.wait') : status.discord.account
+          ? t('discord.connected').replace('{0}', status.discord.account)
+          : status.discord.message ?? t('discord.details')}</p>
+        <div className="row">
+          {status.discordBusy ? <button onClick={() => send('discordCancel')}>{t('app.cancel')}</button> :
+            <>
+              {!status.discord.account && <button onClick={() => send('discordConnect')}>
+                <Icon name="Chat"/>{t('discord.connect')}</button>}
+              {status.discord.linked && <button onClick={() => send('discordDisconnect')}>{t('discord.disconnect')}</button>}
+            </>}
+        </div>
+      </section>
       <form onSubmit={event => {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
