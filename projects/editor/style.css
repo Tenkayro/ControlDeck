@@ -1,4 +1,4 @@
-* { box-sizing: border-box }
+*, *::before, *::after { box-sizing: border-box; user-select: none; -webkit-user-select: none }
 body { margin: 0; background: #090909; font: 13px/1.5 'Geist Variable', 'Segoe UI Variable', 'Segoe UI', sans-serif }
 .app {
   color-scheme: dark;
@@ -112,7 +112,7 @@ details { border-bottom: 1px solid var(--line); padding-block: 4px }
   .bottom { flex-wrap: wrap }
   .bottom label { flex-basis: 100% }
 }
-.tile, .library button { user-select: none; touch-action: none }
+.tile, .library button { touch-action: none }
 .drag-source { opacity: .35 }
 .drag-preview {
   position: fixed; top: 0; left: 0; z-index: 100; pointer-events: none;
