@@ -105,6 +105,7 @@ public sealed partial class ShellWindow
         var accent = ThemeColors.ReadableAccent(prefs.Accent, prefs.Light);
         Send(new { status = new {
             discord = server.Discord.Status, discordBusy = discordLink != null,
+            prefs.ReduceMotion, prefs.AlwaysShowScrollbars,
             prefs.Light, accent = ThemeColors.Hex(accent), ink = ThemeColors.UseDarkForeground(accent) ? "black" : "white",
             Model.ServerReady, Model.ServerStatus, updates.Status, updates.Download, updates.HasUpdate, updates.IsBusy
         }});
@@ -164,6 +165,8 @@ public sealed partial class ShellWindow
             {
                 SendStatus();
                 Send(new { prefs = new { prefs.Light, prefs.AccentHex, prefs.Autostart, prefs.AutomaticObs,
+                    prefs.ReduceMotion, prefs.AlwaysShowScrollbars, prefs.CheckUpdates, prefs.SaveCount,
+                    version = typeof(ShellWindow).Assembly.GetName().Version?.ToString(3),
                     prefs.Port, prefs.HasPassword, prefs.Message, prefs.ObsMessage }, done = true });
             }
             else Send(new { deck = Model.Snapshot(), done = true });
@@ -213,6 +216,9 @@ public sealed partial class ShellWindow
             case "setup": model.SetupObsCommand.Execute(null); break;
             case "save":
                 var data = request.GetProperty("value");
+                model.ReduceMotion = data.GetProperty("reduceMotion").GetBoolean();
+                model.AlwaysShowScrollbars = data.GetProperty("alwaysShowScrollbars").GetBoolean();
+                model.CheckUpdates = data.GetProperty("checkUpdates").GetBoolean();
                 model.Light = data.GetProperty("light").GetBoolean();
                 model.Autostart = data.GetProperty("autostart").GetBoolean();
                 model.AutomaticObs = data.GetProperty("automaticObs").GetBoolean();

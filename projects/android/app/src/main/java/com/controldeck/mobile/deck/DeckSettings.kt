@@ -14,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,62 +36,25 @@ import java.util.Locale
 private val accentPattern = Regex("#[0-9a-fA-F]{6}")
 
 @Composable
-internal fun SettingsDialog(preferences: LocalPreferences, address: String?, change: (LocalPreferences) -> Unit, open: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = { open("") },
-        title = { Text(tr("app.settings")) },
-        text = {
-            Column(Modifier.deckScroll()) {
-                Toggle(tr("app.light"), preferences.light) { change(preferences.copy(light = it)) }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(18.dp).background(parseAccent(preferences.accent), RoundedCornerShape(4.dp)))
-                    TextButton(onClick = { open("accent") }) { Text(tr("app.accent")) }
-                }
-                Toggle(tr("settings.haptics"), preferences.haptics) { change(preferences.copy(haptics = it)) }
-                Toggle(tr("settings.keepAwake"), preferences.keepAwake) { change(preferences.copy(keepAwake = it)) }
-                TextButton(onClick = { open("updates") }) { Text(tr("update.title")) }
-                if (address != null) {
-                    Text(address, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
-                    Row {
-                        TextButton(onClick = { open("address") }) { Text(tr("devices.changeAddress")) }
-                        TextButton(onClick = { open("forget") }) { Text(tr("devices.forget")) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { open("") }) { Text(tr("app.done")) } },
-        dismissButton = { TextButton(onClick = { open("pair") }) { Text(tr("devices.pair")) } },
-    )
+internal fun UpdateProgress(status: UpdateStatus) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(status.message)
+        if (status.progress != null) {
+            androidx.compose.material3.LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
+            Text(status.details, style = MaterialTheme.typography.labelMedium)
+        } else if (status.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
 }
 
 @Composable
-internal fun UpdatesDialog(status: UpdateStatus, automatic: Boolean, check: () -> Unit, install: () -> Unit, dismiss: () -> Unit) {
+internal fun UpdatesDialog(status: UpdateStatus, install: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(tr(if (automatic) "update.notice" else "update.title")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(status.message)
-                if (status.progress != null) {
-                    androidx.compose.material3.LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
-                    Text(status.details, style = MaterialTheme.typography.labelMedium)
-                } else if (status.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            if (status.version != null) TextButton(onClick = install, enabled = !status.busy) { Text(tr("update.install")) }
-            else TextButton(onClick = check, enabled = !status.busy) { Text(tr("update.check")) }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text(tr(if (automatic && !status.busy) "update.later" else "app.close")) } },
+        title = { Text(tr("update.notice")) },
+        text = { UpdateProgress(status) },
+        confirmButton = { TextButton(onClick = install, enabled = !status.busy) { Text(tr("update.install")) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(tr(if (!status.busy) "update.later" else "app.close")) } },
     )
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, toggle: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        Switch(checked, toggle, modifier = Modifier.semantics { contentDescription = label })
-    }
 }
 
 @Composable

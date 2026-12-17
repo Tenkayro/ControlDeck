@@ -235,13 +235,28 @@ progress { display: block; width: 100%; height: 6px; margin: 6px 0 }
 .song strong { font-size: 12px }
 .song small { color: #ccc }
 
+@property --thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+:is(.canvas,.library,.workspace,.symbols,.scroll,textarea) { --thumb: transparent }
+:is(.scrolling,.scroll-edge), .app[data-scrollbars=true] * {
+  --thumb: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-reduced=false] :is(.canvas,.library,.workspace,.symbols,.scroll,textarea) {
+    transition: --thumb 260ms cubic-bezier(.2,.8,.25,1);
+  }
+  .app[data-reduced=false] :is(.scrolling,.scroll-edge) { transition-duration: 90ms }
+}
 /* Keep the scroll target wider than the visible thumb. */
 @media (forced-colors: none) {
   ::-webkit-scrollbar { width: 9px; height: 9px }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent }
   ::-webkit-scrollbar-button { display: none }
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--muted, #888) 48%, transparent);
+    background: var(--thumb);
     background-clip: padding-box;
     border: 3px solid transparent;
     border-radius: 9px;
@@ -251,11 +266,60 @@ progress { display: block; width: 100%; height: 6px; margin: 6px 0 }
     border-width: 2px;
   }
   ::-webkit-scrollbar-thumb:active { background-color: var(--accent, #888) }
-  select::picker(select) { scrollbar-width: thin; scrollbar-color: var(--muted) transparent }
+  select::picker(select) { --thumb: var(--muted) }
 }
 .canvas, .scroll, .library, .symbols, textarea { scrollbar-gutter: stable }
 select::picker(select) { scrollbar-gutter: stable }
 @media (max-width: 780px) {
   .workspace { scrollbar-gutter: stable }
   .canvas, .library { scrollbar-gutter: auto }
+}
+
+.preferences { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.pref-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0,1fr); width: min(100%, 1030px); margin-inline: auto }
+.pref-menu { border-right: 1px solid var(--line); padding: 28px 16px; overflow: auto; scrollbar-gutter: stable }
+.pref-menu h1 { margin: 0 10px 24px; font-size: 21px }
+.pref-menu button { width: 100%; justify-content: start; color: var(--muted); background: transparent; border-color: transparent; margin-bottom: 4px; min-height: 39px }
+.pref-menu button[aria-current=true] { color: var(--text); background: var(--hover) }
+.pref-menu button[aria-current=true] i, .theme-choices button > i { color: var(--accent) }
+.pref-body { padding: 30px clamp(20px,4vw,48px) }
+.pref-body h2 { font-size: 22px; margin-bottom: 18px }
+.pref-body h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 9px; font-weight: 600 }
+.pref-body section { padding-block: 22px; gap: 16px }
+.pref-body .row, .preferences footer { flex-wrap: wrap }
+.option { display: flex; align-items: center; gap: 20px; justify-content: space-between; cursor: pointer; color: var(--text) }
+.option small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px }
+@media (forced-colors:none) {
+  .option input { appearance: none; flex: none; width: 36px; height: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--hover); padding: 3px }
+  .option input::before { content: ''; display: block; border-radius: 50%; width: 12px; height: 12px; background: var(--muted) }
+  .option input:checked { background: var(--accent); border-color: var(--accent) }
+  .option input:checked::before { background: var(--ink); transform: translateX(16px) }
+}
+.theme-choices { display: flex; gap: 12px }
+.theme-choices button { width: min(46%,180px); display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 8px; background: var(--panel) }
+.theme-choices button[aria-pressed=true] { border-color: var(--accent) }
+.sample { grid-column: 1/-1; height: 76px; padding: 12px; background: #101010; border: 1px solid #303030; border-radius: 4px; display: grid; grid-template-columns: 20px 1fr; align-items: center; gap: 6px }
+.sample.day { background: #fafafa; border-color: #ddd }
+.sample i:not(:first-child) { width: 100%; height: 7px; background: #8885; border-radius: 2px }
+.sample i:nth-child(2) { width: 65%; background: currentColor }
+.sample i:nth-child(3) { grid-column: 2 }
+.sample i:last-child { grid-column: 2; width: 80% }
+.swatches button { width: 25px; height: 25px; min-height: 0; padding: 0; border-radius: 50% }
+.swatches button[aria-pressed=true] { outline: 1px solid var(--text); outline-offset: 3px }
+.preferences footer { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--panel); border-top: 1px solid var(--line) }
+.preferences footer span { flex: 1; color: var(--muted) }
+@media (prefers-reduced-motion:no-preference) {
+  .option input::before { transition: transform 230ms var(--spring-ease) }
+  .pref-body { animation: enter 230ms var(--spring-ease) }
+}
+.app[data-reduced=true], .app[data-reduced=true] *, .app[data-reduced=true] *::before,
+.app[data-reduced=true] *::after, .app[data-reduced=true] details::details-content {
+  animation: none !important; transition: none !important;
+}
+@media (max-width: 760px) {
+  .pref-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr) }
+  .pref-menu { display: flex; flex-wrap: wrap; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line) }
+  .pref-menu h1 { display: none }
+  .pref-menu button { width: auto; margin: 0; padding-inline: 8px }
+  .pref-body { padding: 16px }
 }

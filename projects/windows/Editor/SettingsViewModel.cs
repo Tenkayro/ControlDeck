@@ -25,6 +25,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string AccentHex { get; set; }
     [ObservableProperty] public partial string Message { get; set; }
 
+    public bool ReduceMotion { get; set; }
+    public bool AlwaysShowScrollbars { get; set; }
+    public bool CheckUpdates { get; set; }
+    public int SaveCount { get; private set; }
+
     public bool HasPassword => current.ObsSecret.Length > 0;
     public bool ManualObs => !AutomaticObs;
     internal event Action<Preferences>? Saved;
@@ -36,6 +41,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         this.store = store;
         current = store.Data.Preferences;
         Light = current.Light;
+        ReduceMotion = current.ReduceMotion;
+        AlwaysShowScrollbars = current.AlwaysShowScrollbars;
+        CheckUpdates = current.CheckUpdates;
         AutomaticObs = current.UseAutomaticObs;
         Port = current.ObsPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         AccentHex = current.Accent;
@@ -79,11 +87,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
             if (Autostart) key.SetValue(StartupName, $"\"{Environment.ProcessPath}\" --tray");
             else key.DeleteValue(StartupName, throwOnMissingValue: false);
-            var next = new Preferences(Light, number, secret, ThemeColors.Hex(color), AutomaticObs);
+            var next = new Preferences(Light, number, secret, ThemeColors.Hex(color), AutomaticObs,
+                ReduceMotion, AlwaysShowScrollbars, CheckUpdates);
             store.Update(data => data with { Preferences = next });
             current = next;
             Password = "";
             ClearPassword = false;
+            SaveCount++;
             Saved?.Invoke(next);
             Message = Strings.Get("deck.saved");
         }

@@ -8,7 +8,7 @@ using ControlDeck.Localization;
 namespace ControlDeck.Deck;
 
 public sealed record Preferences(bool Light = false, int ObsPort = 4455, string ObsSecret = "", string Accent = Preferences.DefaultAccent,
-    bool? ObsAutomatic = null)
+    bool? ObsAutomatic = null, bool ReduceMotion = false, bool AlwaysShowScrollbars = false, bool CheckUpdates = true)
 {
     public const string DefaultAccent = "#78E0C1";
     [JsonIgnore]

@@ -83,11 +83,17 @@ internal class DeviceStore(context: Context) {
     var preferences: LocalPreferences
         get() = LocalPreferences(values.getBoolean("light", false),
             values.getBoolean("haptics", true), values.getBoolean("keepAwake", false), values.getString("accent", null) ?: DEFAULT_ACCENT,
-            DeckRotation.entries.find { it.name == values.getString("rotation", null) } ?: DeckRotation.AUTO)
+            DeckRotation.entries.find { it.name == values.getString("rotation", null) } ?: DeckRotation.AUTO,
+            showMonitor = values.getBoolean("showMonitor", true),
+            showArtwork = values.getBoolean("showArtwork", true),
+            reduceMotion = values.getBoolean("reduceMotion", false),
+            checkUpdates = values.getBoolean("checkUpdates", true))
         set(value) {
             values.edit().putBoolean("light", value.light).putBoolean("haptics", value.haptics)
                 .putBoolean("keepAwake", value.keepAwake).putString("accent", value.accent)
-                .putString("rotation", value.rotation.name).apply()
+                .putString("rotation", value.rotation.name)
+                .putBoolean("showMonitor", value.showMonitor).putBoolean("showArtwork", value.showArtwork)
+                .putBoolean("reduceMotion", value.reduceMotion).putBoolean("checkUpdates", value.checkUpdates).apply()
         }
 
     private fun key(): SecretKey {

@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -112,6 +113,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     val message by connection.message.collectAsStateWithLifecycle()
     val update by updates.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf("") }
 
     val window = androidx.compose.ui.platform.LocalConfiguration.current
@@ -119,10 +121,10 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     val compact = portrait || window.screenWidthDp < 640
     LaunchedEffect(preferences.rotation) { rotate(preferences.rotation.orientation) }
     LaunchedEffect(preferences.keepAwake) { keepAwake(preferences.keepAwake) }
-    LaunchedEffect(update.version, dialog) {
+    LaunchedEffect(update.version, dialog, settingsOpen) {
         val version = update.version ?: return@LaunchedEffect
-        if (dialog == "updates") updates.acknowledgeNotice(version)
-        else if (dialog.isEmpty() && updates.acknowledgeNotice(version)) dialog = "updateNotice"
+        if (settingsOpen) return@LaunchedEffect
+        if (dialog.isEmpty() && updates.acknowledgeNotice(version)) dialog = "updateNotice"
     }
     LaunchedEffect(message) {
         message?.let {
@@ -162,7 +164,10 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         folderPath = ArrayList(activePath.dropLast(1))
     }
     fun showPage(index: Int) {
-        if (pager != null && index in pages.indices) scope.launch { pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = .92f, stiffness = 650f)) }
+        if (pager != null && index in pages.indices) scope.launch {
+            if (preferences.reduceMotion) pager.scrollToPage(index)
+            else pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = .92f, stiffness = 650f))
+        }
     }
     fun showRoot(target: DeckProfile, page: DeckPage) {
         if (target.id == profile?.id && folderId == null) showPage(pageIds.indexOf(page.id))
@@ -197,10 +202,20 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         scope.launch { snackbar.showSnackbar(tr("nav.targetUnavailable")) }
     }
     val pc = deck.configuration?.pcName?.takeIf { it.isNotBlank() } ?: connection.address
-    BackHandler(enabled = folderId != null && dialog.isEmpty()) { back() }
+    BackHandler(enabled = (settingsOpen || folderId != null) && dialog.isEmpty()) {
+        if (settingsOpen) settingsOpen = false else back()
+    }
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Column(
+            if (settingsOpen) {
+                DeckSettings(preferences, compact, pc, connection.address, deck.connection,
+                    {
+                        if (deck.connection == Connection.ONLINE || deck.connection == Connection.CONNECTING)
+                            connection.pauseConnection() else connection.resumeConnection()
+                    }, update,
+                    connection::setPreferences, { dialog = it }, updates::check, installUpdate,
+                    { update.version?.let(updates::acknowledgeNotice) }, { settingsOpen = false })
+            } else Column(
                 Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -213,7 +228,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                         DeckIcon("ArrowClockwise", MaterialTheme.colorScheme.primary)
                     }
                     val settingsLabel = tr("app.settings")
-                    TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
+                    TextButton(onClick = { settingsOpen = true }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
                         contentPadding = PaddingValues(0.dp)) {
                         DeckIcon("Settings", MaterialTheme.colorScheme.primary)
                     }
@@ -268,7 +283,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                         pageSpacing = 8.dp, key = { pageIds[it] }) { screen ->
                         val page = pages[screen]
                         val position = tr("nav.position", screen + 1, pages.size)
-                        DeckGrid(page, deck, !pager.isScrollInProgress, position, portrait, press = { index ->
+                        DeckGrid(page, deck, !pager.isScrollInProgress, position, portrait, preferences, press = { index ->
                             val tile = page.keys[index]
                             if (tile.isNavigation) {
                                 tap()
@@ -278,7 +293,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             }
                         })
                     }
-                    MonitorBar(deck.hardware)
+                    if (preferences.showMonitor) MonitorBar(deck.hardware, preferences.reduceMotion)
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(10.dp))
@@ -339,26 +354,22 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                     else TextButton(onClick = { dialog = "" }) { Text(tr("app.cancel")) }
                 },
             )
-            "settings" -> SettingsDialog(preferences, connection.address, connection::setPreferences, { dialog = it })
-            "updates", "updateNotice" -> {
-                val automatic = dialog == "updateNotice"
-                UpdatesDialog(update, automatic, updates::check, installUpdate) { dialog = if (automatic) "" else "settings" }
-            }
+            "updateNotice" -> UpdatesDialog(update, installUpdate) { dialog = "" }
             "pair" -> PairDialog(deck.connection, scan, connection::pair) { dialog = "" }
-            "accent" -> AccentDialog(preferences, { connection.setPreferences(preferences.copy(accent = it)) }) { dialog = "settings" }
-            "address" -> AddressDialog(connection.address.orEmpty(), connection::updateAddress) { dialog = "settings" }
+            "accent" -> AccentDialog(preferences, { connection.setPreferences(preferences.copy(accent = it)) }) { dialog = "" }
+            "address" -> AddressDialog(connection.address.orEmpty(), connection::updateAddress) { dialog = "" }
             "forget" -> AlertDialog(
-                onDismissRequest = { dialog = "settings" },
+                onDismissRequest = { dialog = "" },
                 title = { Text(tr("devices.forgetTitle")) },
                 text = { Text(tr("devices.forgetHint")) },
                 confirmButton = { TextButton(onClick = { connection.forget(); dialog = "" }) { Text(tr("devices.forget")) } },
-                dismissButton = { TextButton(onClick = { dialog = "settings" }) { Text(tr("app.cancel")) } },
+                dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("app.cancel")) } },
             )
         }
     }
 }
 
-private fun connectionLabel(connection: Connection) = when (connection) {
+internal fun connectionLabel(connection: Connection) = when (connection) {
         Connection.DISCONNECTED -> tr("devices.disconnected")
         Connection.UNPAIRED -> tr("devices.unpaired")
         Connection.PAIRING -> tr("devices.pairing")
@@ -434,7 +445,7 @@ private class GridHistory {
 }
 
 @Composable
-private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, portrait: Boolean, press: (Int) -> Unit) {
+private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, portrait: Boolean, preferences: LocalPreferences, press: (Int) -> Unit) {
     val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
     val history = remember(page.id, portrait) { GridHistory() }
@@ -460,10 +471,10 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
             } else key(slot.identity) {
                 val location = animateIntOffsetAsState(target,
-                    spring(dampingRatio = .8f, stiffness = 650f), label = "Move key")
-                val entrance = remember { Animatable(if (slot.added) .82f else 1f) }
+                    if (preferences.reduceMotion) snap() else spring(dampingRatio = .8f, stiffness = 650f), label = "Move key")
+                val entrance = remember { Animatable(if (slot.added && !preferences.reduceMotion) .82f else 1f) }
                 LaunchedEffect(Unit) {
-                    if (slot.added) entrance.animateTo(1f, spring(dampingRatio = .58f, stiffness = 780f))
+                    if (slot.added && !preferences.reduceMotion) entrance.animateTo(1f, spring(dampingRatio = .58f, stiffness = 780f))
                 }
                 val counter = tile.action == "nav.pageNumber"
                 val enabled = settled && tile.action.isNotEmpty() && !counter &&
@@ -472,7 +483,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
                 val moving by remember(target) { androidx.compose.runtime.derivedStateOf { location.value != target } }
                 val animated = size.zIndex(if (moving) 1f else 0f).offset { location.value }
                     .graphicsLayer { scaleX = entrance.value; scaleY = entrance.value }
-                DeckTile(tile, song, deck.states[tile.state], level, enabled && !moving, animated,
+                DeckTile(tile, song, preferences, deck.states[tile.state], level, enabled && !moving, animated,
                     position = position.takeIf { counter }) { press(index) }
             }
         }
@@ -480,7 +491,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
 }
 
 @Composable
-private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
+private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
     press: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val fill = if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
@@ -492,14 +503,14 @@ private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, ena
     val activeColor = remember(colors.primary, fill) { readableAccent(colors.primary, fill, textColor == Color.Black) }
     var pressed by remember(key, enabled) { mutableStateOf(false) }
     val scale = animateFloatAsState(if (pressed) .955f else 1f,
-        spring(dampingRatio = .78f, stiffness = 1450f), label = "Key press")
+        if (preferences.reduceMotion) snap() else spring(dampingRatio = .78f, stiffness = 1450f), label = "Key press")
     val outline by animateColorAsState(if (active || pressed) activeColor else colors.outlineVariant,
-        spring(stiffness = 1300f), label = "Key border")
+        if (preferences.reduceMotion) snap() else spring(stiffness = 1300f), label = "Key border")
     val surface by animateColorAsState(lerp(fill, activeColor, when {
         pressed -> .19f
         active -> .09f
         else -> 0f
-    }), spring(stiffness = 1400f), label = "Key surface")
+    }), if (preferences.reduceMotion) snap() else spring(stiffness = 1400f), label = "Key surface")
     val statusText = when (state) {
         "on" -> when (key.action) {
             "audio.mute", "audio.mic", "obs.mute", "discord.mute" -> tr("status.muted")
@@ -530,7 +541,7 @@ private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, ena
         contentAlignment = Alignment.Center,
     ) {
         if (song != null) {
-            song.cover?.let {
+            if (preferences.showArtwork) song.cover?.let {
                 Image(it, null, Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             }
@@ -573,16 +584,16 @@ private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, ena
 }
 
 @Composable
-private fun MonitorBar(hardware: Hardware) {
+private fun MonitorBar(hardware: Hardware, reduceMotion: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Meter(tr("status.cpu"), hardware.cpu, Modifier.weight(1f))
-        Meter(tr("status.gpu"), hardware.gpu, Modifier.weight(1f), hardware.gpuCelsius?.let { tr("status.celsius", it) })
-        Meter(tr("status.ram"), hardware.ram, Modifier.weight(1f), hardware.ramGiB?.let { tr("status.gib", it) })
+        Meter(reduceMotion, tr("status.cpu"), hardware.cpu, Modifier.weight(1f))
+        Meter(reduceMotion, tr("status.gpu"), hardware.gpu, Modifier.weight(1f), hardware.gpuCelsius?.let { tr("status.celsius", it) })
+        Meter(reduceMotion, tr("status.ram"), hardware.ram, Modifier.weight(1f), hardware.ramGiB?.let { tr("status.gib", it) })
     }
 }
 
 @Composable
-private fun Meter(name: String, value: Int?, modifier: Modifier, detail: String? = null) {
+private fun Meter(reduceMotion: Boolean, name: String, value: Int?, modifier: Modifier, detail: String? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
@@ -590,7 +601,7 @@ private fun Meter(name: String, value: Int?, modifier: Modifier, detail: String?
             Text(if (detail == null) text else tr("status.meterDetail", text, detail), color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val progress = animateFloatAsState((value ?: 0) / 100f, spring(dampingRatio = 1f, stiffness = 220f), label = name)
+        val progress = animateFloatAsState((value ?: 0) / 100f, if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 220f), label = name)
         LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp),
             trackColor = MaterialTheme.colorScheme.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
     }

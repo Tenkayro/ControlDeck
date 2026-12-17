@@ -1,3 +1,4 @@
+import './scrollbars'
 import { Devices } from './Devices'
 import { createRoot } from 'react-dom/client'
 import { send, t, useEditor } from './bridge'
@@ -12,6 +13,7 @@ function App() {
   const {song, status, deck, prefs, pair, actions, icons, defaultAccent, error} = useEditor()
   if (!status) return null
   return <div className={'app' + (status.light ? ' light' : '')}
+    data-reduced={status.reduceMotion} data-scrollbars={status.alwaysShowScrollbars}
     style={{'--accent':status.accent, '--ink':status.ink} as React.CSSProperties}>
     <nav>
       <button aria-current={!!deck} onClick={() => !deck && send('tab','deck')}><Icon name="Grid"/>{t('nav.deck')}</button>

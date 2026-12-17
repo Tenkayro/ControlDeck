@@ -45,7 +45,7 @@ export function beginDrag(event: PointerEvent<HTMLButtonElement>, source: string
       if (typeof source === 'string') send('assign', source, Number(slot))
       else send('move', undefined, Number(slot), source)
     }
-    if (ghost && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (ghost && !ghost.closest('[data-reduced=true]') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const preview = ghost
       const end = (e?.type === 'pointerup' && target ? target : button).getBoundingClientRect()
       const start = preview.getBoundingClientRect()

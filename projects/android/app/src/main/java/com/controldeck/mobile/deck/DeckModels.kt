@@ -114,4 +114,6 @@ enum class DeckRotation(val label: String, val orientation: Int) {
 }
 
 data class LocalPreferences(val light: Boolean = false, val haptics: Boolean = true, val keepAwake: Boolean = false,
-    val accent: String = DEFAULT_ACCENT, val rotation: DeckRotation = DeckRotation.AUTO)
+    val accent: String = DEFAULT_ACCENT, val rotation: DeckRotation = DeckRotation.AUTO,
+    val showMonitor: Boolean = true, val showArtwork: Boolean = true,
+    val reduceMotion: Boolean = false, val checkUpdates: Boolean = true)

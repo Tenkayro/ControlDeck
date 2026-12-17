@@ -21,11 +21,13 @@ export type Pair = {
   qr: string | null; devices: (Choice & { added: number; connected: number | null; lastPress: number | null })[]; message: string
 }
 export type Preferences = {
+  reduceMotion: boolean; alwaysShowScrollbars: boolean; checkUpdates: boolean; version: string; saveCount: number
   light: boolean; accentHex: string; autostart: boolean; automaticObs: boolean
   port: string; hasPassword: boolean; message: string; obsMessage: string
 }
 export type Song = { title: string; artist: string; cover: string | null; playing: boolean }
 export type Status = {
+  reduceMotion: boolean; alwaysShowScrollbars: boolean
   download: { bytes: number; total: number; bytesPerSecond: number } | null
   discord: { linked: boolean; account: string | null; message: string | null }; discordBusy: boolean
   light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string

@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Strings.initialize(this)
-        if (savedInstanceState == null) updates.check()
+        if (savedInstanceState == null && deck.preferences.value.checkUpdates) updates.check()
         enableEdgeToEdge()
         immersive()
         setContent {

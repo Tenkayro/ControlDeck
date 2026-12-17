@@ -77,7 +77,7 @@ public sealed partial class App : Application
             showRegistration = ThreadPool.RegisterWaitForSingleObject(showRequest,
                 (_, _) => window.DispatcherQueue.TryEnqueue(ShowWindow), null, Timeout.Infinite, false);
             if (!Environment.GetCommandLineArgs().Contains("--tray")) ShowWindow();
-            _ = updates.Check();
+            if (store.Data.Preferences.CheckUpdates) _ = updates.Check();
 
             try
             {
