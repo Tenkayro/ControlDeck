@@ -1,6 +1,7 @@
+import { geometry, Monitor, sampleDisplay } from './PhonePreview'
 import { useRef, useState } from 'react'
 import { beginDrag } from './drag'
-import { edit, send, t, type Action, type Choice, type Deck, type Status, type Song } from './bridge'
+import { edit, send, t, type Action, type Choice, type Deck, type Status, type Song, type PhonePreview } from './bridge'
 import { Icon, IconPicker } from './Icon'
 
 function Collection({kind, items, selected, removable, folders = []}: {
@@ -107,16 +108,40 @@ function LayoutPicker({deck}: {deck: Deck}) {
   </>
 }
 
-function Preview({deck, song}: {deck: Deck; song: Song | null}) {
+function Preview({deck, song, preview}: {preview: PhonePreview; deck: Deck; song: Song | null}) {
   const menu = useRef<HTMLDivElement>(null)
   const [context, setContext] = useState(deck.tiles[0])
   function choose(command: string) {
     menu.current?.hidePopover()
     send(command, deck.pageId, context.index)
   }
-  const columns = deck.columns
-  const rows = Math.ceil(deck.tilesPerScreen / columns)
-  return <div className="preview" style={{'--cols':columns,'--rows':rows} as React.CSSProperties}>
+  const [device, chooseDevice] = useState('')
+  const [sample, setSample] = useState(sampleDisplay)
+  const phone = preview.phones.find(p => p.id === device) ?? preview.phones[0]
+  const display = phone?.display ?? sample
+  const layout = geometry(display, deck.columns, deck.tilesPerScreen)
+  const {columns} = layout
+  const ratio = display.width / display.height
+  return <>
+    <div className="row phone-choice">
+      <Icon name="Monitor"/>
+      {phone ? preview.phones.length === 1 ? phone.name :
+        <select value={phone.id} aria-label={t('deck.previewDevice')} onChange={event => chooseDevice(event.target.value)}>
+          {preview.phones.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select> : <>
+        {t('deck.previewSample')}
+        <select aria-label={t('monitor.position')} value={sample.position} onChange={event => setSample({...sample,position:event.target.value})}>
+          {['AUTO','TOP','BOTTOM','LEFT','RIGHT','OFF'].map(edge =>
+            <option key={edge} value={edge}>{t('monitor.'+edge.toLowerCase())}</option>)}
+        </select>
+        <button title={t('rotation.title')} onClick={() => setSample({...sample,portrait:!sample.portrait,
+          width:sample.portrait?800:360, height:sample.portrait?310:660})}><Icon name="ArrowClockwise"/></button>
+      </>}
+    </div>
+    <div className="phone-frame" style={{aspectRatio:ratio,width:'min(100%, '+(ratio*58)+'dvh)'}}>
+    <div className="phone-content" data-light={display.light} style={{fontSize:(100/display.width)+'cqw','--meter':display.accent} as React.CSSProperties}>
+    <Monitor layout={layout} display={display} hardware={preview.hardware}/>
+    <div className="preview" style={layout.grid}>
     {deck.tiles.map(tile => <button key={tile.index} data-slot={tile.index} aria-pressed={tile.selected}
       className="tile" data-empty={!tile.hasContent}
       style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined, "--size":tile.iconSize / 100} as React.CSSProperties}
@@ -149,7 +174,7 @@ function Preview({deck, song}: {deck: Deck; song: Song | null}) {
         }
       }}>
       {song && deck.songSlots.includes(tile.index) ? <>
-        {song.cover && <img className="cover" alt="" src={'data:image/png;base64,' + song.cover}/>}
+        {display.artwork && song.cover && <img className="cover" alt="" src={'data:image/png;base64,' + song.cover}/>}
         <div className="song"><Icon name={deck.infoSlots.includes(tile.index) ? 'Spotify' : song.playing ? 'Pause' : 'Play'}/>
           <div><strong>{song.title}</strong><small>{song.artist}</small></div>
         </div>
@@ -167,7 +192,10 @@ function Preview({deck, song}: {deck: Deck; song: Song | null}) {
         onClick={() => choose('duplicateTile')}><Icon name="Copy"/>{t('deck.duplicate')}</button>
       <button disabled={!context.hasContent} onClick={() => choose('deleteTile')}><Icon name="Trash2"/>{t('app.delete')}</button>
     </div>
-  </div>
+    </div>
+    </div>
+    </div>
+  </>
 }
 
 function Inspector({d, icons, connected, open}: {d: Deck; icons: Choice[]; connected: boolean; open: () => void}) {
@@ -208,7 +236,7 @@ function Inspector({d, icons, connected, open}: {d: Deck; icons: Choice[]; conne
   </section>
 }
 
-export function Workspace({deck: d, actions, icons, status, song}: {song: Song | null; status: Status; deck: Deck; actions: Action[]; icons: Choice[]}) {
+export function Workspace({deck: d, actions, icons, status, song, preview}: {preview: PhonePreview; song: Song | null; status: Status; deck: Deck; actions: Action[]; icons: Choice[]}) {
   const parent = d.pages.find(p => p.id === d.parentId)
   const busy = status.discordBusy
   const connected = !!status.discord.account
@@ -234,7 +262,7 @@ export function Workspace({deck: d, actions, icons, status, song}: {song: Song |
             {t(busy ? 'app.cancel' : 'discord.connect')}
           </button>
         </div>}
-        <Preview song={song} key={d.pageId + d.selectedScreen} deck={d}/>
+        <Preview song={song} preview={preview} deck={d}/>
         <div className="row controls">
           <LayoutPicker deck={d}/>
           {d.screens.length > 1 && <label>{t('deck.screen')}

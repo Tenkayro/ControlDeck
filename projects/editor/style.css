@@ -64,13 +64,19 @@ nav span::before { content: ''; display: inline-block; width: 7px; height: 7px; 
   border: 1px solid var(--line); border-radius: 7px; padding: 4px; box-shadow: 0 6px 18px #0003;
 }
 [popover] button { width: 100%; min-width: 135px; justify-content: start }
-.preview {
-  --gap: clamp(5px, .7vw, 10px);
-  display: grid; grid-template-columns: repeat(var(--cols),minmax(0,1fr));
-  gap: var(--gap);
-  width: min(100%, calc(var(--cols) * min(148px, 48dvh / var(--rows))));
-  margin: 22px auto 8px;
-}
+.phone-choice { margin: 14px 0 8px; color: var(--muted); font-size: 12px; flex-wrap: wrap }
+.phone-choice :is(button,select) { min-height: 28px; padding: 3px 7px; max-width: 100% }
+.phone-frame { margin: 0 auto 8px; container-type: inline-size; position: relative; outline: 1px solid var(--line); border-radius: 7px }
+.phone-content { position: absolute; inset: 0; border-radius: inherit; background: #090909; color: #f4f4f4; --tile: #1b1b1b; --empty: #101010; --border: #383838 }
+.phone-content[data-light=true] { background: #fafafa; color: #171717; --tile: white; --empty: #f5f5f5; --border: #e0e0e0 }
+.phone-content .tile { color: inherit; gap: 2px; padding: 2px }
+.phone-meter { position: absolute; display: flex; flex-wrap: wrap; align-content: center; overflow: hidden; font-variant-numeric: tabular-nums }
+.phone-meter > div { padding: 0 6em; min-width: 0 }
+.phone-meter > div > div:first-child { display: flex; justify-content: space-between; font-size: 11em; white-space: nowrap; line-height: 1.45; overflow: hidden }
+.phone-meter span { overflow: hidden; text-overflow: ellipsis; opacity: .75; margin-right: .25em }
+.meter-track { height: 3em; margin-top: 3em; border-radius: 4em; overflow: hidden; background: var(--border) }
+.meter-track b { height: 100%; display: block; background: var(--meter) }
+.preview { display: grid; position: absolute }
 .preview > .tile { aspect-ratio: 1; width: 100%; min-height: 0; overflow: hidden; container-type: inline-size }
 .preview > .tile > i { font-size: min(calc(28cqw * var(--size,1)), 52px) }
 .preview > .tile > span:not(.empty) { font-size: clamp(9px, 12cqw, 13px) }
@@ -218,7 +224,6 @@ select, option, optgroup { background: var(--field); color: var(--text) }
 .path button { max-width: 48%; white-space: normal; overflow-wrap: anywhere }
 .folder-mark { position: absolute; top: 6px; right: 7px; opacity: .8 }
 .tile .folder-mark i { font-size: 13px }
-.path + .preview, .discord-prompt + .preview { margin-top: 12px }
 
 .devices > .row { justify-content: space-between; margin-bottom: 10px }
 .devices h1, .devices .device p { margin: 0 }

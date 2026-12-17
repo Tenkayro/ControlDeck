@@ -80,12 +80,20 @@ data class Hardware(
     val ram: Int? = null,
     val ramGiB: Double? = null,
     val gpuCelsius: Int? = null,
+    val usedGiB: Double? = null,
+    val downloadBps: Long? = null,
+    val uploadBps: Long? = null,
+    val uptimeMinutes: Long? = null,
 ) {
     companion object {
         fun read(json: JSONObject) = Hardware(
             json.percent("cpu"), json.percent("gpu"), json.percent("ram"),
             json.optDouble("ramGiB").takeIf { it.isFinite() },
             json.optInt("gpuCelsius", -1).takeIf { it in 1..149 },
+            json.optDouble("usedGiB").takeIf { it.isFinite() && it >= 0 },
+            json.optLong("downloadBps", -1).takeIf { it >= 0 },
+            json.optLong("uploadBps", -1).takeIf { it >= 0 },
+            json.optLong("uptimeMinutes", -1).takeIf { it >= 0 },
         )
 
         private fun JSONObject.percent(name: String): Int? = optInt(name, -1).takeIf { it in 0..100 }
@@ -115,7 +123,13 @@ enum class DeckRotation(val label: String, val orientation: Int) {
     REVERSE_LANDSCAPE("rotation.reverseLandscape", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
 }
 
+enum class MonitorPosition(val label: String) {
+    AUTO("monitor.auto"), TOP("monitor.top"), BOTTOM("monitor.bottom"), LEFT("monitor.left"), RIGHT("monitor.right")
+}
+
 data class LocalPreferences(val light: Boolean = false, val haptics: Boolean = true, val keepAwake: Boolean = false,
     val accent: String = DEFAULT_ACCENT, val rotation: DeckRotation = DeckRotation.AUTO,
+    val monitorPosition: MonitorPosition = MonitorPosition.AUTO,
+    val metrics: Set<Metric> = Metric.defaults, val meterBars: Boolean = true,
     val showMonitor: Boolean = true, val showArtwork: Boolean = true,
     val reduceMotion: Boolean = false, val checkUpdates: Boolean = true)

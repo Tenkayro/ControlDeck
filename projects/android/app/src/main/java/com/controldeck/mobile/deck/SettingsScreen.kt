@@ -23,18 +23,18 @@ import com.controldeck.mobile.localization.tr
 import com.controldeck.mobile.updates.UpdateStatus
 
 private val sections = listOf("Settings" to "settings.general", "Palette" to "app.appearance",
-    "Wifi" to "settings.connection", "Download" to "update.title")
+    "Wifi" to "settings.connection", "Monitor" to "monitor.title", "Download" to "update.title")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DeckSettings(
-    prefs: LocalPreferences, compact: Boolean, pc: String?, address: String?, connection: Connection,
+    prefs: LocalPreferences, compact: Boolean, pc: String?, address: String?, connection: Connection, hardware: Hardware,
     toggleConnection: () -> Unit, update: UpdateStatus, change: (LocalPreferences) -> Unit, open: (String) -> Unit,
     check: () -> Unit, install: () -> Unit, acknowledge: () -> Unit, close: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val colors = MaterialTheme.colorScheme
-    LaunchedEffect(selected, update.version) { if (selected == 3) acknowledge() }
+    LaunchedEffect(selected, update.version) { if (selected == 4) acknowledge() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = close, modifier = Modifier.semantics { contentDescription = tr("app.done") }) {
@@ -78,7 +78,6 @@ internal fun DeckSettings(
                             HorizontalDivider(color = colors.outlineVariant)
                             Heading("settings.display")
                             Toggle("settings.keepAwake", prefs.keepAwake) { change(prefs.copy(keepAwake = it)) }
-                            Toggle("settings.monitor", prefs.showMonitor) { change(prefs.copy(showMonitor = it)) }
                             Toggle("settings.artwork", prefs.showArtwork) { change(prefs.copy(showArtwork = it)) }
                             Row(Modifier.fillMaxWidth().clickable { open("rotation") }.heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -130,6 +129,29 @@ internal fun DeckSettings(
                             }
                         }
                         3 -> {
+                            Toggle("settings.monitor", prefs.showMonitor) { change(prefs.copy(showMonitor = it)) }
+                            if (prefs.showMonitor) {
+                                Heading("monitor.position")
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MonitorPosition.entries.forEach { position ->
+                                        FilterChip(selected = prefs.monitorPosition == position,
+                                            onClick = { change(prefs.copy(monitorPosition = position)) },
+                                            label = { Text(tr(position.label)) })
+                                    }
+                                }
+                                MonitorBar(hardware, prefs)
+                                Toggle("monitor.bars", prefs.meterBars) { change(prefs.copy(meterBars = it)) }
+                                HorizontalDivider(color = colors.outlineVariant)
+                                Heading("monitor.values")
+                                Metric.entries.forEach { metric ->
+                                    Toggle(metric.label, metric in prefs.metrics) { enabled ->
+                                        val next = if (enabled) prefs.metrics + metric else prefs.metrics - metric
+                                        change(if (next.isEmpty()) prefs.copy(showMonitor = false) else prefs.copy(metrics = next))
+                                    }
+                                }
+                            }
+                        }
+                        4 -> {
                             Heading("update.title")
                             Text(tr("settings.version") + " · " + BuildConfig.VERSION_NAME)
                             Toggle("settings.checkUpdates", prefs.checkUpdates) { change(prefs.copy(checkUpdates = it)) }

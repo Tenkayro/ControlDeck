@@ -38,6 +38,16 @@ internal sealed class DeckServer : IAsyncDisposable
     private Task? obsMonitoring;
     private Task? discordMonitoring;
     public Pairing Pairing { get; }
+    internal event Action? Sampled { add => runtime.Sampled += value; remove => runtime.Sampled -= value; }
+    internal object Preview => new
+    {
+        runtime.Hardware,
+        phones = store.Data.Devices.Select(device => new
+        {
+            device.Id, device.Name,
+            display = sessions.TryGetValue(device.Id, out var session) ? session.Display : null
+        }).Where(phone => phone.display != null).ToArray()
+    };
     internal object? Song => runtime.CurrentSong;
     internal event Action? SongChanged { add => runtime.SongChanged += value; remove => runtime.SongChanged -= value; }
     internal DiscordRpc Discord => runtime.Discord;
@@ -283,6 +293,11 @@ internal sealed class DeckServer : IAsyncDisposable
                 while (!result.EndOfMessage);
 
                 var command = JsonSerializer.Deserialize<PressRequest>(buffer.AsSpan(0, length), LocalStore.Json);
+                if (command is { Type: "preview", Display: { } display } && display.Valid)
+                {
+                    session.Display = display;
+                    continue;
+                }
                 if (command?.Type != "press" ||
                     command.Sequence <= session.LastSequence) continue;
                 session.LastSequence = command.Sequence;
@@ -344,7 +359,18 @@ internal sealed class DeckServer : IAsyncDisposable
     }
 
     private sealed record PairRequest(string? Code, string? Name);
-    private sealed record PressRequest(string? Type, string? Revision, string? Profile, string? Page, int Index, string? Lease, long Sequence);
+    private sealed record PressRequest(string? Type, string? Revision, string? Profile, string? Page, int Index, string? Lease, long Sequence, PhoneDisplay? Display);
+
+    private sealed record PhoneDisplay(int Width, int Height, bool Portrait, string Position, string[] Metrics,
+        bool Bars, bool Artwork, bool Light, string Accent)
+    {
+        [JsonIgnore]
+        public bool Valid => Width is >= 100 and <= 4096 && Height is >= 80 and <= 4096 &&
+            Position is "AUTO" or "TOP" or "BOTTOM" or "LEFT" or "RIGHT" &&
+            Metrics is { Length: <= 8 } && Metrics.Distinct().Count() == Metrics.Length &&
+            Metrics.All(m => m is "CPU" or "GPU" or "RAM" or "TEMPERATURE" or "MEMORY" or "DOWNLOAD" or "UPLOAD" or "UPTIME") &&
+            Accent is { Length: 7 } && Accent[0] == '#' && Accent.Skip(1).All(char.IsAsciiHexDigit);
+    }
 
     private sealed class Session(WebSocket socket, CancellationToken connection, CancellationToken shutdown) : IDisposable
     {
@@ -356,6 +382,7 @@ internal sealed class DeckServer : IAsyncDisposable
         public CancellationToken Token => cancellation.Token;
         public long Connected { get; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         public long LastPress;
+        public volatile PhoneDisplay? Display;
         public long LastSequence { get; set; }
 
         private readonly SemaphoreSlim updates = new(0, 1);

@@ -170,7 +170,7 @@ public sealed partial class ShellWindow
                     version = typeof(ShellWindow).Assembly.GetName().Version?.ToString(3),
                     prefs.Port, prefs.HasPassword, prefs.Message, prefs.ObsMessage }, done = true });
             }
-            else Send(new { deck = Model.Snapshot(), done = true });
+            else Send(new { deck = Model.Snapshot(), preview = server.Preview, done = true });
         }
         catch (Exception error)
         {

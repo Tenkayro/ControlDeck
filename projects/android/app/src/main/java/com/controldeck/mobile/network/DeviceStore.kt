@@ -8,6 +8,8 @@ import android.util.Base64
 import com.controldeck.mobile.deck.Configuration
 import com.controldeck.mobile.deck.DEFAULT_ACCENT
 import com.controldeck.mobile.deck.LocalPreferences
+import com.controldeck.mobile.deck.Metric
+import com.controldeck.mobile.deck.MonitorPosition
 import com.controldeck.mobile.deck.DeckRotation
 import okhttp3.HttpUrl
 import org.json.JSONObject
@@ -84,6 +86,12 @@ internal class DeviceStore(context: Context) {
         get() = LocalPreferences(values.getBoolean("light", false),
             values.getBoolean("haptics", true), values.getBoolean("keepAwake", false), values.getString("accent", null) ?: DEFAULT_ACCENT,
             DeckRotation.entries.find { it.name == values.getString("rotation", null) } ?: DeckRotation.AUTO,
+            metrics = values.getStringSet("metrics", null)?.let { saved ->
+                Metric.entries.filterTo(mutableSetOf()) { it.name in saved }
+            }?.ifEmpty { null } ?: Metric.defaults,
+            monitorPosition = MonitorPosition.entries.find { it.name == values.getString("monitorPosition", null) }
+                ?: MonitorPosition.AUTO,
+            meterBars = values.getBoolean("meterBars", true),
             showMonitor = values.getBoolean("showMonitor", true),
             showArtwork = values.getBoolean("showArtwork", true),
             reduceMotion = values.getBoolean("reduceMotion", false),
@@ -92,6 +100,9 @@ internal class DeviceStore(context: Context) {
             values.edit().putBoolean("light", value.light).putBoolean("haptics", value.haptics)
                 .putBoolean("keepAwake", value.keepAwake).putString("accent", value.accent)
                 .putString("rotation", value.rotation.name)
+                .putStringSet("metrics", value.metrics.mapTo(mutableSetOf()) { it.name })
+                .putString("monitorPosition", value.monitorPosition.name)
+                .putBoolean("meterBars", value.meterBars)
                 .putBoolean("showMonitor", value.showMonitor).putBoolean("showArtwork", value.showArtwork)
                 .putBoolean("reduceMotion", value.reduceMotion).putBoolean("checkUpdates", value.checkUpdates).apply()
         }

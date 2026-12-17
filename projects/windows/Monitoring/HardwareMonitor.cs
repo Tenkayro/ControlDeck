@@ -1,16 +1,52 @@
 using System.Runtime.InteropServices;
+using System.Net.NetworkInformation;
 using Microsoft.Win32.SafeHandles;
 
 namespace ControlDeck.Monitoring;
 
 internal sealed record HardwareStatus(int? Cpu = null, int? Gpu = null, int? Ram = null,
-    double? RamGiB = null, int? GpuCelsius = null);
+    double? RamGiB = null, int? GpuCelsius = null, double? UsedGiB = null,
+    long? DownloadBps = null, long? UploadBps = null, long? UptimeMinutes = null);
 
 internal sealed class HardwareMonitor : IDisposable
 {
     private readonly GpuCounter gpu = new();
     private readonly GpuTemperature gpuTemperature = new();
     private (ulong Total, ulong Idle)? lastCpu;
+
+    private Dictionary<string, (long Received, long Sent)> previous = new();
+    private long sampledAt;
+
+    private (long? Down, long? Up) NetworkRates()
+    {
+        var now = Environment.TickCount64;
+        var elapsed = now - sampledAt;
+        var current = new Dictionary<string, (long Received, long Sent)>();
+        long down = 0, up = 0;
+        var measured = false;
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up ||
+                    adapter.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211))
+                    continue;
+                var stats = adapter.GetIPStatistics();
+                var received = stats.BytesReceived;
+                var sent = stats.BytesSent;
+                current[adapter.Id] = (received, sent);
+                if (!previous.TryGetValue(adapter.Id, out var last) || received < last.Received || sent < last.Sent)
+                    continue;
+                down += received - last.Received;
+                up += sent - last.Sent;
+                measured = true;
+            }
+        }
+        catch (NetworkInformationException) { return (null, null); }
+        previous = current;
+        sampledAt = now;
+        return measured && elapsed > 0 ? (down * 1000 / elapsed, up * 1000 / elapsed) : (null, null);
+    }
 
     public HardwareStatus Sample()
     {
@@ -24,8 +60,11 @@ internal sealed class HardwareMonitor : IDisposable
         }
         var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         var hasMemory = GlobalMemoryStatusEx(ref memory);
+        var rates = NetworkRates();
         return new(cpu, gpu.Sample(), hasMemory ? (int)memory.Load : null,
-            hasMemory ? Math.Round(memory.Total / Math.Pow(1024, 3), 1) : null, gpuTemperature.Sample());
+            hasMemory ? Math.Round(memory.Total / Math.Pow(1024, 3), 1) : null, gpuTemperature.Sample(),
+            hasMemory ? Math.Round((memory.Total - memory.Available) / Math.Pow(1024, 3), 1) : null,
+            rates.Down, rates.Up, Environment.TickCount64 / 60000);
     }
 
     private static int Percentage(double value) => (int)Math.Round(Math.Clamp(value, 0, 100));

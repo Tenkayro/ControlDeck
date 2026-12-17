@@ -48,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -66,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -209,7 +209,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (settingsOpen) {
-                DeckSettings(preferences, compact, pc, connection.address, deck.connection,
+                DeckSettings(preferences, compact, pc, connection.address, deck.connection, deck.hardware,
                     {
                         if (deck.connection == Connection.ONLINE || deck.connection == Connection.CONNECTING)
                             connection.pauseConnection() else connection.resumeConnection()
@@ -280,7 +280,10 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             else tr("devices.loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { size ->
+                        connection.previewSize((size.width / density.density).toInt(), (size.height / density.density).toInt(), portrait)
+                    },
                         pageSpacing = 8.dp, key = { pageIds[it] }) { screen ->
                         val page = pages[screen]
                         val position = tr("nav.position", screen + 1, pages.size)
@@ -449,24 +452,43 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
     val columns = if (portrait) page.rows else page.columns
     val rows = if (portrait) page.columns else page.rows
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val gridWidth = maxHeight * columns / rows + 8.dp
-        val sideMonitor = preferences.showMonitor && maxWidth - gridWidth >= 140.dp && maxHeight >= 130.dp
-        if (sideMonitor) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center) {
-                Box(Modifier.width(gridWidth)) {
-                    SquareGrid(page, deck, settled, position, columns, rows, preferences, press)
-                }
-                Column(Modifier.width(140.dp).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    MonitorValues(deck.hardware, preferences.reduceMotion, Modifier.fillMaxWidth())
+        val natural = maxHeight * columns / rows + 8.dp
+        val edge = when {
+            !preferences.showMonitor -> null
+            preferences.monitorPosition != MonitorPosition.AUTO -> preferences.monitorPosition
+            maxWidth - natural >= 140.dp && maxHeight >= 26.dp * preferences.metrics.size -> MonitorPosition.RIGHT
+            else -> MonitorPosition.BOTTOM
+        }
+        val grid: @Composable () -> Unit = {
+            SquareGrid(page, deck, settled, position, columns, rows, preferences, press)
+        }
+        if (edge == MonitorPosition.LEFT || edge == MonitorPosition.RIGHT) {
+            val rail = minOf(140.dp, maxWidth * .38f)
+            val spacing = (maxHeight / preferences.metrics.size - 22.dp).coerceIn(2.dp, 16.dp)
+            val monitor: @Composable () -> Unit = {
+                Column(Modifier.width(rail).deckScroll().padding(horizontal = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing)) {
+                    Metric.entries.filter { it in preferences.metrics }.forEach {
+                        Meter(it, deck.hardware, preferences, Modifier.fillMaxWidth())
+                    }
                 }
             }
+            val gridWidth = minOf(natural, maxWidth - rail)
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                if (edge == MonitorPosition.LEFT) monitor()
+                Box(Modifier.width(gridWidth)) { grid() }
+                if (edge == MonitorPosition.RIGHT) monitor()
+            }
         } else {
+            val limit = (maxHeight / 2 - 6.dp).coerceAtLeast(1.dp)
+            val bar: @Composable () -> Unit = {
+                Box(Modifier.heightIn(max = limit).deckScroll()) { MonitorBar(deck.hardware, preferences) }
+            }
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f)) {
-                    SquareGrid(page, deck, settled, position, columns, rows, preferences, press)
-                }
-                if (preferences.showMonitor) MonitorBar(deck.hardware, preferences.reduceMotion)
+                if (edge == MonitorPosition.TOP) bar()
+                Box(Modifier.weight(1f)) { grid() }
+                if (edge == MonitorPosition.BOTTOM) bar()
             }
         }
     }
@@ -611,36 +633,6 @@ private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, s
         }
     }
 }
-
-@Composable
-private fun MonitorBar(hardware: Hardware, reduceMotion: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        MonitorValues(hardware, reduceMotion, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun MonitorValues(hardware: Hardware, reduceMotion: Boolean, modifier: Modifier) {
-    Meter(reduceMotion, tr("status.cpu"), hardware.cpu, modifier)
-    Meter(reduceMotion, tr("status.gpu"), hardware.gpu, modifier, hardware.gpuCelsius?.let { tr("status.celsius", it) })
-    Meter(reduceMotion, tr("status.ram"), hardware.ram, modifier, hardware.ramGiB?.let { tr("status.gib", it) })
-}
-
-@Composable
-private fun Meter(reduceMotion: Boolean, name: String, value: Int?, modifier: Modifier, detail: String? = null) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            val text = value?.let { tr("status.percent", it) } ?: tr("status.noMeasurement")
-            Text(if (detail == null) text else tr("status.meterDetail", text, detail), color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        val progress = animateFloatAsState((value ?: 0) / 100f, if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 220f), label = name)
-        LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp),
-            trackColor = MaterialTheme.colorScheme.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
-    }
-}
-
 
 internal fun parseAccent(value: String): Color = runCatching {
     Color(android.graphics.Color.parseColor(value)).copy(alpha = 1f)

@@ -34,7 +34,13 @@ export type Status = {
   light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string; connectedCount: number
   status: string; hasUpdate: boolean; isBusy: boolean
 }
+export type Display = {
+  width: number; height: number; portrait: boolean; position: string; metrics: string[]
+  bars: boolean; artwork: boolean; light: boolean; accent: string
+}
+export type PhonePreview = { phones: (Choice & {display: Display})[]; hardware: Record<string, number | null> }
 type State = {
+  preview?: PhonePreview
   song: Song | null
   strings: Record<string, string>; actions: Action[]; icons: Choice[]; defaultAccent: string
   status: Status; error?: string; deck?: Deck; prefs?: Preferences; pair?: Pair

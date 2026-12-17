@@ -17,6 +17,7 @@ import com.controldeck.mobile.deck.DeckProfile
 import com.controldeck.mobile.deck.DeckState
 import com.controldeck.mobile.deck.Hardware
 import com.controldeck.mobile.deck.LocalPreferences
+import com.controldeck.mobile.deck.Metric
 import com.controldeck.mobile.deck.UnsupportedDeckProtocol
 import com.controldeck.mobile.localization.Strings
 import com.controldeck.mobile.localization.tr
@@ -101,6 +102,26 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     fun setPreferences(value: LocalPreferences) {
         store.preferences = value
         _preferences.value = value
+        sendPreview()
+    }
+
+    private var viewport: Triple<Int, Int, Boolean>? = null
+
+    fun previewSize(width: Int, height: Int, portrait: Boolean) {
+        if (width <= 0 || height <= 0) return
+        viewport = Triple(width, height, portrait)
+        sendPreview()
+    }
+
+    private fun sendPreview() {
+        val (width, height, portrait) = viewport ?: return
+        val prefs = _preferences.value
+        val metrics = Metric.entries.filter { prefs.showMonitor && it in prefs.metrics }.map { it.name }
+        val display = JSONObject().put("width", width).put("height", height).put("portrait", portrait)
+            .put("position", prefs.monitorPosition.name).put("metrics", org.json.JSONArray(metrics))
+            .put("bars", prefs.meterBars).put("artwork", prefs.showArtwork)
+            .put("light", prefs.light).put("accent", prefs.accent)
+        socket?.send(JSONObject().put("type", "preview").put("display", display).toString())
     }
 
     fun select(profileId: String, pageId: String) {
@@ -236,6 +257,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 handler.post {
                     if (socket != webSocket) return@post
+                    sendPreview()
                     sequence = 0
                     lastLive = SystemClock.elapsedRealtime()
                     handler.postDelayed(heartbeat, 2600)

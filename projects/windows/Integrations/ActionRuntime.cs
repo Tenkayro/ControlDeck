@@ -41,6 +41,7 @@ internal sealed class ActionRuntime : IDisposable
     private readonly SemaphoreSlim refreshObs = new(0, 1);
     internal event Action? Refreshed;
     internal event Action? SongChanged;
+    internal event Action? Sampled;
 
     public async Task Monitor(CancellationToken stopping)
     {
@@ -51,6 +52,7 @@ internal sealed class ActionRuntime : IDisposable
             if (Environment.TickCount64 >= nextSample)
             {
                 Volatile.Write(ref hardwareStatus, hardware.Sample());
+                Sampled?.Invoke();
                 nextSample = Environment.TickCount64 + 1000;
             }
             var states = new Dictionary<string, string>(StringComparer.Ordinal);

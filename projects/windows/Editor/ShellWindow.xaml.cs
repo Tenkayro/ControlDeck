@@ -33,6 +33,10 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         AppWindow.Resize(new SizeInt32(1110, 770));
         var icon = Path.Combine(AppContext.BaseDirectory, "ControlDeck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
+        server.Sampled += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ready && settings == null && devices == null) Send(new { server.Preview });
+        });
         server.SongChanged += () => DispatcherQueue.TryEnqueue(() => Send(new { server.Song }));
         server.ConnectionsChanged += () => DispatcherQueue.TryEnqueue(SendStatus);
         server.Discord.Changed += () => DispatcherQueue.TryEnqueue(SendStatus);

@@ -10,7 +10,7 @@ import './style.css'
 
 
 function App() {
-  const {song, status, deck, prefs, pair, actions, icons, defaultAccent, error} = useEditor()
+  const {song, preview, status, deck, prefs, pair, actions, icons, defaultAccent, error} = useEditor()
   if (!status) return null
   const count = status.connectedCount
   const connection = !status.serverReady ? status.serverStatus
@@ -30,7 +30,7 @@ function App() {
     </nav>
     {error && <div role="alert">{error}</div>}
     {deck && status.hasUpdate && <div className="notice"><Updates status={status}/></div>}
-    {deck && <Workspace song={song} key={deck.profileId} status={status} deck={deck} actions={actions} icons={icons}/>}
+    {deck && preview && <Workspace preview={preview} song={song} key={deck.profileId} status={status} deck={deck} actions={actions} icons={icons}/>}
     {pair && <Devices pair={pair}/>}
     {prefs && <Settings prefs={prefs} status={status} defaultAccent={defaultAccent}/>}
   </div>
