@@ -5,6 +5,8 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries><XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" /></ResourceDictionary.MergedDictionaries>
       <SolidColorBrush x:Key="DeckAccent" Color="#78E0C1" />
+      <x:Double x:Key="ScrollBarSize">10</x:Double>
+      <StaticResource x:Key="ScrollBarThumbFillPressed" ResourceKey="DeckAccent" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +42,7 @@ internal fun SettingsDialog(preferences: LocalPreferences, address: String?, cha
         onDismissRequest = { open("") },
         title = { Text(tr("app.settings")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.deckScroll()) {
                 Toggle(tr("app.light"), preferences.light) { change(preferences.copy(light = it)) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(18.dp).background(parseAccent(preferences.accent), RoundedCornerShape(4.dp)))
@@ -111,7 +109,7 @@ internal fun AccentDialog(preferences: LocalPreferences, save: (String) -> Unit,
         onDismissRequest = dismiss,
         title = { Text(tr("app.accent")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.deckScroll(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(24.dp).background(color, RoundedCornerShape(4.dp)))
                     OutlinedTextField(input, {

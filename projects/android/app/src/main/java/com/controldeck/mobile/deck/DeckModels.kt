@@ -20,6 +20,7 @@ data class DeckKey(
     val iconId: String? = null,
     val target: String? = null,
 ) {
+    val hasContent get() = action.isNotEmpty() || label.isNotEmpty() || iconId != null || image != null
     val isNavigation get() = action.startsWith("nav.")
 }
 

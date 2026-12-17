@@ -22,7 +22,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -283,7 +289,8 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                 onDismissRequest = { dialog = "" },
                 title = { Text(tr("rotation.title")) },
                 text = {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).scrollThumb(scroll), state = scroll) {
                         items(DeckRotation.entries) { mode ->
                             Row(Modifier.fillMaxWidth().clickable(role = Role.RadioButton) {
                                 dialog = ""
@@ -400,7 +407,8 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
     }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(category) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+            val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp).scrollThumb(scroll), state = scroll) {
                 items(options) { option ->
                     Text(name(option), Modifier.fillMaxWidth()
                         .clickable(role = Role.Button) { choose(option); open = false }.padding(vertical = 12.dp))
@@ -409,28 +417,63 @@ private fun <T> Selector(category: String, current: String, options: List<T>, na
         }, confirmButton = { TextButton(onClick = { open = false }) { Text(tr("app.cancel")) } })
 }
 
+private data class TileSlot(val tile: DeckKey, val identity: Any, val added: Boolean)
+
+private class GridHistory {
+    var slots = emptyList<TileSlot>()
+
+    fun match(keys: List<DeckKey>): List<TileSlot> {
+        // Reserve stationary copies first so moving a duplicate doesn't move its siblings.
+        val moving = slots.filterIndexed { index, slot -> keys.getOrNull(index) != slot.tile }.toMutableList()
+        return keys.mapIndexed { index, tile ->
+            val same = slots.getOrNull(index)?.takeIf { it.tile == tile }
+            val old = same ?: moving.firstOrNull { it.tile == tile }?.also { moving.remove(it) }
+            TileSlot(tile, old?.identity ?: Any(), old == null && slots.isNotEmpty())
+        }
+    }
+}
+
 @Composable
 private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position: String, portrait: Boolean, press: (Int) -> Unit) {
     val online = deck.connection == Connection.ONLINE
     val level = deck.states["audio.level"]?.toIntOrNull()
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    val history = remember(page.id, portrait) { GridHistory() }
+    val slots = remember(history, page.keys) { history.match(page.keys) }
+    SideEffect { history.slots = slots }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (portrait) DECK_ROWS else DECK_COLUMNS
-        repeat(if (portrait) DECK_COLUMNS else DECK_ROWS) { row ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                repeat(columns) { column ->
-                    val index = row * columns + column
-                    val tile = page.keys.getOrNull(index)
-                    val size = Modifier.weight(1f).fillMaxHeight()
-                    if (tile == null) Spacer(size)
-                    else {
-                        val counter = tile.action == "nav.pageNumber"
-                        val enabled = settled && tile.action.isNotEmpty() && !counter &&
-                            (tile.isNavigation || (online && !deck.pending))
-                        val song = if (tile.action == "spotify.play" || tile.action == "spotify.info") deck.song else null
-                        DeckTile(tile, song, deck.states[tile.state], level, enabled, size,
-                            position = position.takeIf { counter }) { press(index) }
-                    }
+        val rows = if (portrait) DECK_COLUMNS else DECK_ROWS
+        val gap = 7.dp
+        val width = (maxWidth - gap * (columns - 1)) / columns
+        val height = (maxHeight - gap * (rows - 1)) / rows
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        slots.forEachIndexed { index, slot ->
+            val target = with(density) {
+                IntOffset(((width + gap) * (index % columns)).roundToPx(),
+                    ((height + gap) * (index / columns)).roundToPx())
+            }
+            val tile = slot.tile
+            val size = Modifier.size(width, height)
+            if (!tile.hasContent) {
+                val shape = RoundedCornerShape(7.dp)
+                Box(size.offset { target }.background(MaterialTheme.colorScheme.surfaceContainerLowest, shape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+            } else key(slot.identity) {
+                val location = animateIntOffsetAsState(target,
+                    spring(dampingRatio = .8f, stiffness = 650f), label = "Move key")
+                val entrance = remember { Animatable(if (slot.added) .82f else 1f) }
+                LaunchedEffect(Unit) {
+                    if (slot.added) entrance.animateTo(1f, spring(dampingRatio = .58f, stiffness = 780f))
                 }
+                val counter = tile.action == "nav.pageNumber"
+                val enabled = settled && tile.action.isNotEmpty() && !counter &&
+                    (tile.isNavigation || (online && !deck.pending))
+                val song = if (tile.action == "spotify.play" || tile.action == "spotify.info") deck.song else null
+                val moving by remember(target) { androidx.compose.runtime.derivedStateOf { location.value != target } }
+                val animated = size.zIndex(if (moving) 1f else 0f).offset { location.value }
+                    .graphicsLayer { scaleX = entrance.value; scaleY = entrance.value }
+                DeckTile(tile, song, deck.states[tile.state], level, enabled && !moving, animated,
+                    position = position.takeIf { counter }) { press(index) }
             }
         }
     }
@@ -439,13 +482,12 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
 @Composable
 private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
     press: () -> Unit) {
-    val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
-    val fill = if (!hasContent) colors.surfaceContainerLowest else if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
+    val fill = if (key.color.equals("#2A353D", ignoreCase = true)) colors.surface
     else remember(key.color, colors.surface) {
         runCatching { Color(android.graphics.Color.parseColor(key.color)) }.getOrDefault(colors.surface)
     }
-    val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
+    val textColor = if (fill.luminance() > 0.179f) Color.Black else Color.White
     val active = state == "on"
     val activeColor = remember(colors.primary, fill) { readableAccent(colors.primary, fill, textColor == Color.Black) }
     var pressed by remember(key, enabled) { mutableStateOf(false) }
@@ -519,7 +561,7 @@ private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, ena
             if (position != null)
                 Text(position, color = textColor, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else if (bitmap != null) Image(bitmap, null, Modifier.size(iconSize))
-            else if (hasContent) DeckIcon(key.iconId ?: "Grid", if (active && key.iconColor == null) activeColor else iconColor, size = iconSize)
+            else DeckIcon(key.iconId ?: "Grid", if (active && key.iconColor == null) activeColor else iconColor, size = iconSize)
             if (key.label.isNotEmpty())
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
