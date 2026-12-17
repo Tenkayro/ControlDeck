@@ -83,7 +83,6 @@ public sealed partial class App : Application
             {
                 await server.Start();
                 window.Model.ServerReady = true;
-                window.Model.ServerStatus = Strings.Get("devices.available");
             }
             catch (Exception error)
             {

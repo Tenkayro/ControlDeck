@@ -30,7 +30,7 @@ export type Status = {
   reduceMotion: boolean; alwaysShowScrollbars: boolean
   download: { bytes: number; total: number; bytesPerSecond: number } | null
   discord: { linked: boolean; account: string | null; message: string | null }; discordBusy: boolean
-  light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string
+  light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string; connectedCount: number
   status: string; hasUpdate: boolean; isBusy: boolean
 }
 type State = {

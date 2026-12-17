@@ -34,11 +34,12 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         var icon = Path.Combine(AppContext.BaseDirectory, "ControlDeck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         server.SongChanged += () => DispatcherQueue.TryEnqueue(() => Send(new { server.Song }));
+        server.ConnectionsChanged += () => DispatcherQueue.TryEnqueue(SendStatus);
         server.Discord.Changed += () => DispatcherQueue.TryEnqueue(SendStatus);
         updates.PropertyChanged += (_, _) => SendStatus();
         Model.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(Model.ServerStatus)) SendStatus();
+            if (args.PropertyName is nameof(Model.ServerStatus) or nameof(Model.ServerReady)) SendStatus();
         };
         Closed += (_, _) => ReleaseEditor();
     }

@@ -107,7 +107,8 @@ public sealed partial class ShellWindow
             discord = server.Discord.Status, discordBusy = discordLink != null,
             prefs.ReduceMotion, prefs.AlwaysShowScrollbars,
             prefs.Light, accent = ThemeColors.Hex(accent), ink = ThemeColors.UseDarkForeground(accent) ? "black" : "white",
-            Model.ServerReady, Model.ServerStatus, updates.Status, updates.Download, updates.HasUpdate, updates.IsBusy
+            Model.ServerReady, Model.ServerStatus, server.ConnectedCount,
+            updates.Status, updates.Download, updates.HasUpdate, updates.IsBusy
         }});
     }
 

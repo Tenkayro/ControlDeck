@@ -39,7 +39,7 @@ input[type=color] { padding: 3px; width: 43px }
 input[type=color]::-webkit-color-swatch { border: none; border-radius: 2px }
 input[type=checkbox] { width: 17px; height: 17px; min-height: 0; margin: 0 }
 textarea { resize: vertical }
-nav { padding: 0 22px; background: var(--panel); border-bottom: 1px solid var(--line); gap: 6px; flex-wrap: wrap }
+nav { padding: 0 22px; background: var(--panel); border-bottom: 1px solid var(--line); gap: 6px; flex: none }
 nav button, .library button, [popover] button, .controls button { background: transparent; border-color: transparent }
 nav button { position: relative; margin: 7px 0; padding: 7px 13px; color: var(--muted); font-weight: 500 }
 nav button[aria-current=true] { color: var(--text) }
@@ -49,8 +49,7 @@ nav button::after {
 }
 nav button[aria-current=true]::after { transform: scaleX(1) }
 nav button:hover:enabled { color: var(--text) }
-nav span { font-size: 12px }
-nav span { margin-left: auto; margin-right: 8px }
+nav span { font-size: 12px; margin-left: auto; margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 nav span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor }
 .online::before { background: var(--accent) }
 .notice, [role=alert] { padding: 8px 22px; background: var(--panel) }
@@ -110,6 +109,9 @@ details { border-bottom: 1px solid var(--line); padding-block: 4px }
   .canvas { overflow: visible }
   aside { padding-bottom: 16px }
   nav span { display: none }
+  nav { padding-inline: 8px }
+  nav button { padding-inline: 9px }
+  nav button[data-connected=true] i { color: var(--accent) }
   .bottom { flex-wrap: wrap }
   .bottom label { flex-basis: 100% }
 }
@@ -154,11 +156,9 @@ button.primary:disabled { background: var(--control); border-color: var(--line);
       scale 280ms var(--spring-ease), transform 280ms var(--spring-ease);
   }
   .drag-preview { transition: none; animation: pickup 220ms var(--spring-ease) }
-  button:active:enabled:not(.drag-source,.drag-preview) { scale: .975 }
-  .tile:hover:not(.drag-source,.drag-preview,.over) > :first-child { scale: 1.07 }
+  button:active:enabled:not(nav button,.pref-menu button,.drag-source,.drag-preview) { scale: .975 }
+  .tile:hover:not(.drag-source,.drag-preview,.over) > :is(i,.empty) { scale: 1.07 }
   .tile:hover .empty { opacity: 1 }
-  .library button:hover i { transform: translateX(2px) }
-  .workspace, .page, .preview, .inspector h2, .notice { animation: enter 280ms var(--spring-ease) }
   [popover]:popover-open { animation: reveal 240ms var(--spring-ease) }
   @supports (interpolate-size: allow-keywords) {
     details::details-content {
@@ -170,7 +170,6 @@ button.primary:disabled { background: var(--control); border-color: var(--line);
     details[open]::details-content { block-size: auto; opacity: 1 }
   }
 }
-@keyframes enter { from { opacity: 0; translate: 0 4px } }
 @keyframes reveal { from { opacity: 0; scale: .98 } }
 @keyframes pickup { from { opacity: .7; scale: .96 } }
 .icon-field { min-width: 0; display: grid; gap: 7px; color: var(--muted); font-size: 12px }
@@ -310,7 +309,6 @@ select::picker(select) { scrollbar-gutter: stable }
 .preferences footer span { flex: 1; color: var(--muted) }
 @media (prefers-reduced-motion:no-preference) {
   .option input::before { transition: transform 230ms var(--spring-ease) }
-  .pref-body { animation: enter 230ms var(--spring-ease) }
 }
 .app[data-reduced=true], .app[data-reduced=true] *, .app[data-reduced=true] *::before,
 .app[data-reduced=true] *::after, .app[data-reduced=true] details::details-content {

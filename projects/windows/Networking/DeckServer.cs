@@ -32,6 +32,8 @@ internal sealed class DeckServer : IAsyncDisposable
     private readonly WebApplication application;
     private readonly CancellationTokenSource stopping = new();
     private readonly ConcurrentDictionary<string, Session> sessions = new();
+    internal event Action? ConnectionsChanged;
+    internal int ConnectedCount => store.Data.Devices.Count(device => Activity(device.Id).Connected != null);
     private Task? monitoring;
     private Task? obsMonitoring;
     private Task? discordMonitoring;
@@ -102,6 +104,7 @@ internal sealed class DeckServer : IAsyncDisposable
     {
         Pairing.Revoke(id);
         if (sessions.TryGetValue(id, out var session)) session.Cancel();
+        ConnectionsChanged?.Invoke();
     }
 
     private async Task<IResult> Pair(HttpContext context)
@@ -139,10 +142,10 @@ internal sealed class DeckServer : IAsyncDisposable
             previous.Cancel();
             return session;
         });
-        if (!Pairing.IsPaired(device.Id)) session.Cancel();
-
         try
         {
+            if (!Pairing.IsPaired(device.Id)) return;
+            ConnectionsChanged?.Invoke();
             var send = Publish(session);
             var receive = Receive(session, device.Id);
             await Task.WhenAny(send, receive);
@@ -153,7 +156,11 @@ internal sealed class DeckServer : IAsyncDisposable
         {
             Debug.WriteLine(error);
         }
-        finally { sessions.TryRemove(new KeyValuePair<string, Session>(device.Id, session)); }
+        finally
+        {
+            if (sessions.TryRemove(new KeyValuePair<string, Session>(device.Id, session)))
+                ConnectionsChanged?.Invoke();
+        }
     }
 
     private async Task Publish(Session session)
