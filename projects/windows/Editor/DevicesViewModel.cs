@@ -8,10 +8,7 @@ using QRCoder;
 
 namespace ControlDeck.Editor;
 
-public sealed record PairedDeviceItem(string Id, string Name)
-{
-    public override string ToString() => Name;
-}
+public sealed record PairedDeviceItem(string Id, string Name, long Added, long? Connected, long? LastPress);
 
 public sealed partial class DevicesViewModel : ObservableObject, IDisposable
 {
@@ -20,7 +17,6 @@ public sealed partial class DevicesViewModel : ObservableObject, IDisposable
     private readonly Func<string, Task> copy;
     private readonly Func<string, string, Task<bool>> confirm;
     private PairOffer? offer;
-    private PairedDevice[] previous = [];
 
     [ObservableProperty] public partial string[] Addresses { get; set; }
     [ObservableProperty] public partial string? Address { get; set; }
@@ -41,6 +37,7 @@ public sealed partial class DevicesViewModel : ObservableObject, IDisposable
         this.server = server;
         this.copy = copy;
         this.confirm = confirm;
+        Tick();
     }
 
     partial void OnAddressChanged(string? value) => RefreshQr();
@@ -49,10 +46,10 @@ public sealed partial class DevicesViewModel : ObservableObject, IDisposable
     private void CreateOffer()
     {
         var old = Address;
-        if (offer is { } current) server.Pairing.CancelOffer(current);
-        offer = null;
+        CancelOffer();
         Addresses = Pairing.Addresses();
         Address = Addresses.Contains(old) ? old : Addresses.FirstOrDefault();
+        if (Address is null) { Message = Strings.Get("devices.noAddress"); Tick(); return; }
         offer = server.Pairing.CreateOffer();
         Message = "";
         RefreshQr();
@@ -81,34 +78,38 @@ public sealed partial class DevicesViewModel : ObservableObject, IDisposable
 
     private void RefreshQr()
     {
+        Message = "";
         if (Link() is not { } link) { Qr = null; return; }
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(link, QRCodeGenerator.ECCLevel.M);
         using var png = new PngByteQRCode(data);
         Qr = Convert.ToBase64String(png.GetGraphic(5));
-        Tick();
     }
 
     internal void Tick()
     {
-        HasLink = Link() is not null;
-        if (!HasLink) Qr = null;
-        Expiry = Address is null ? Strings.Get("devices.noAddress") :
-            offer is null ? "" : !server.Pairing.IsOfferActive(offer) ?
-            Strings.Get(offer.Expires > DateTimeOffset.UtcNow ? "devices.used" : "devices.expired") :
-            Strings.Format("devices.expiry", Math.Max(0, (int)Math.Ceiling((offer.Expires - DateTimeOffset.UtcNow).TotalSeconds)));
-
-        var current = store.Data.Devices;
-        if (ReferenceEquals(current, previous)) return;
-        var id = SelectedDevice?.Id;
-        Devices = current.Select(item => new PairedDeviceItem(item.Id, item.Name)).ToArray();
-        SelectedDevice = Array.Find(Devices, item => item.Id == id);
-        previous = current;
+        if (offer is { } pending && !server.Pairing.IsOfferActive(pending))
+        {
+            Message = Strings.Get(pending.Expires > DateTimeOffset.UtcNow ? "devices.used" : "devices.expired");
+            CancelOffer();
+        }
+        HasLink = offer != null;
+        Expiry = offer == null ? "" : Strings.Format("devices.expiry",
+            Math.Max(0, (int)Math.Ceiling((offer.Expires - DateTimeOffset.UtcNow).TotalSeconds)));
+        Devices = store.Data.Devices.Select(item =>
+        {
+            var (connected, press) = server.Activity(item.Id);
+            return new PairedDeviceItem(item.Id, item.Name, item.Added.ToUnixTimeMilliseconds(), connected, press);
+        }).OrderByDescending(item => item.Connected).ThenByDescending(item => item.Added).ToArray();
     }
 
-    public void Dispose()
+    public void Dispose() => CancelOffer();
+
+    internal void CancelOffer()
     {
         if (offer is { } current) server.Pairing.CancelOffer(current);
+        offer = null;
+        HasLink = false;
         Qr = null;
     }
 }

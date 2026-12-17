@@ -18,7 +18,7 @@ export type Deck = {
 }
 export type Pair = {
   addresses: string[]; address: string | null; expiry: string; hasLink: boolean
-  qr: string | null; devices: Choice[]; message: string
+  qr: string | null; devices: (Choice & { added: number; connected: number | null; lastPress: number | null })[]; message: string
 }
 export type Preferences = {
   light: boolean; accentHex: string; autostart: boolean; automaticObs: boolean

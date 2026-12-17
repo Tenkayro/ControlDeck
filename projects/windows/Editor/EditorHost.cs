@@ -138,7 +138,6 @@ public sealed partial class ShellWindow
                 {
                     case "devices" when Model.ServerReady:
                         devices = new(store, server, CopyLink, ConfirmRevoke);
-                        devices.CreateOfferCommand.Execute(null);
                         break;
                     case "settings":
                         settings = new(store);
@@ -190,6 +189,7 @@ public sealed partial class ShellWindow
         switch (command)
         {
             case "tick": model.Tick(); break;
+            case "stopOffer": model.CancelOffer(); model.Message = ""; break;
             case "offer": model.CreateOfferCommand.Execute(null); break;
             case "copy": await model.CopyCommand.ExecuteAsync(null); break;
             case "address":

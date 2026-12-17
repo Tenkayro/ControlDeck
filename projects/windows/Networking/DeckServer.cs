@@ -63,7 +63,7 @@ internal sealed class DeckServer : IAsyncDisposable
             });
         });
         application = builder.Build();
-        application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10) });
+        application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
         application.MapPost("/pair", (Func<HttpContext, Task<IResult>>)Pair);
         application.MapGet("/deck", Connect);
     }
@@ -82,6 +82,14 @@ internal sealed class DeckServer : IAsyncDisposable
         monitoring = Task.Run(() => runtime.Monitor(stopping.Token));
         discordMonitoring = Task.Run(() => Discord.Monitor(stopping.Token));
         obsMonitoring = Task.Run(() => runtime.MonitorObs(stopping.Token));
+    }
+
+    internal (long? Connected, long? LastPress) Activity(string id)
+    {
+        if (!sessions.TryGetValue(id, out var session) || session.Socket.State != WebSocketState.Open)
+            return (null, null);
+        var press = Interlocked.Read(ref session.LastPress);
+        return (session.Connected, press == 0 ? null : press);
     }
 
     public void Revoke(string id)
@@ -276,6 +284,7 @@ internal sealed class DeckServer : IAsyncDisposable
     {
         var (key, error) = ResolveKey(session, device, command);
         if (key is null) { await SendResult(session, command.Sequence, error); return; }
+        Interlocked.Exchange(ref session.LastPress, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         var outcome = await Task.Run(() => runtime.Execute(key, () => IsCurrent(session, device, command), session.Token), session.Token);
         await SendResult(session, command.Sequence, outcome.Error, outcome.Notice);
     }
@@ -323,6 +332,8 @@ internal sealed class DeckServer : IAsyncDisposable
         private Lease? previous;
         public WebSocket Socket { get; } = socket;
         public CancellationToken Token => cancellation.Token;
+        public long Connected { get; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        public long LastPress;
         public long LastSequence { get; set; }
 
         public string MakeLease()

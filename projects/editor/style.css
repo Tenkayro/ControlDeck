@@ -212,3 +212,14 @@ select, option, optgroup { background: var(--field); color: var(--text) }
 .folder-mark { position: absolute; top: 6px; right: 7px; opacity: .8 }
 .tile .folder-mark i { font-size: 13px }
 .path + .preview, .discord-prompt + .preview { margin-top: 12px }
+
+.devices > .row { justify-content: space-between; margin-bottom: 10px }
+.devices h1, .devices .device p { margin: 0 }
+.devices .pair p { margin-top: 6px }
+.devices .pair i { color: var(--accent) }
+.device { border-top: 1px solid var(--line); padding-top: 14px; gap: 18px }
+.device > div:first-child { flex: 1 1 200px; overflow-wrap: anywhere }
+.device strong { font-size: 15px; font-weight: 550 }
+.device .connection { color: var(--muted) }
+.devices .device .active { color: var(--accent) }
+.device .connection::before { content: ''; display: inline-block; width: 7px; height: 7px; background: currentColor; border-radius: 50%; margin-right: 7px }
