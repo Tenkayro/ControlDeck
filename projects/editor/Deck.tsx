@@ -1,4 +1,5 @@
-import { useState, type DragEvent } from 'react'
+import { useRef, useState } from 'react'
+import { beginDrag } from './drag'
 import { edit, send, t, type Action, type Choice, type Deck } from './bridge'
 import { Icon } from './Icon'
 
@@ -45,8 +46,8 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
       {[...groups].map(([category, items]) =>
         <details key={category + Boolean(filter)} open={!!filter || category === 'obs'}>
           <summary><Icon name={categories[category]} />{t('categories.' + category)}<Icon name="ChevronDown" /></summary>
-          {items.map(action => <button key={action.id} draggable title={t('deck.assignHint')}
-            onDragStart={e => e.dataTransfer.setData('application/x-action', action.id)}
+          {items.map(action => <button key={action.id} title={t('deck.assignHint')}
+            onPointerDown={e => beginDrag(e, action.id)}
             onClick={() => send('assign', action.id, index)}>
             <Icon name={action.icon} />{action.name}
           </button>)}
@@ -56,24 +57,29 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
 }
 
 function Preview({deck}: {deck: Deck}) {
-  const [over, highlight] = useState<number>()
-  function drop(e: DragEvent, slot: number) {
-    e.preventDefault()
-    highlight(undefined)
-    const action = e.dataTransfer.getData('application/x-action')
-    const source = e.dataTransfer.getData('application/x-key')
-    if (action) send('assign', action, slot)
-    else if (source) send('move', undefined, slot, Number(source))
+  const menu = useRef<HTMLDivElement>(null)
+  const [context, setContext] = useState(deck.tiles[0])
+  function choose(command: string) {
+    menu.current?.hidePopover()
+    send(command, deck.pageId, context.index)
   }
-  return <div className="preview" onDragEnd={() => highlight(undefined)}>
-    {deck.tiles.map(tile => <button key={tile.index} draggable aria-pressed={tile.selected}
-      className={'tile' + (over === tile.index ? ' over' : '')}
+  return <div className="preview">
+    {deck.tiles.map(tile => <button key={tile.index} data-slot={tile.index} aria-pressed={tile.selected}
+      className="tile"
       style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined}}
       aria-label={tile.name} title={tile.name + '\n' + t('editor.move')}
       onClick={() => send('select', undefined, tile.index)}
-      onDragStart={e => e.dataTransfer.setData('application/x-key', String(tile.index))}
-      onDragOver={e => { e.preventDefault(); highlight(tile.index) }}
-      onDragLeave={() => highlight(undefined)} onDrop={e => drop(e, tile.index)}
+      onPointerDown={e => tile.hasContent && beginDrag(e, tile.index)}
+      onContextMenu={e => {
+        e.preventDefault()
+        setContext(tile)
+        const popup = menu.current!
+        const rect = e.currentTarget.getBoundingClientRect()
+        popup.showPopover()
+        popup.style.left = Math.max(0, Math.min(e.clientX || rect.left, innerWidth - popup.offsetWidth - 5)) + 'px'
+        popup.style.top = Math.max(0, Math.min(e.clientY || rect.top, innerHeight - popup.offsetHeight - 5)) + 'px'
+        popup.querySelector('button')?.focus()
+      }}
       onKeyDown={e => {
         if (!e.altKey) return
         const offsets: Record<string,number> = {ArrowUp:-5, ArrowDown:5, ArrowLeft:-1, ArrowRight:1}
@@ -92,6 +98,13 @@ function Preview({deck}: {deck: Deck}) {
         tile.hasContent ? <Icon name={tile.symbol} /> : <span className="empty">+</span>}
       {tile.label && <span>{tile.label}</span>}
     </button>)}
+    <div ref={menu} className="tile-menu" popover="auto">
+      <button onClick={() => choose('select')}>{t('deck.edit')}</button>
+      <button disabled={!context.canRun} onClick={() => choose('runTile')}>{t('deck.run')}</button>
+      <button disabled={!context.hasContent || !deck.tiles.some(k => !k.hasContent)}
+        onClick={() => choose('duplicateTile')}>{t('deck.duplicate')}</button>
+      <button disabled={!context.hasContent} onClick={() => choose('deleteTile')}>{t('app.delete')}</button>
+    </div>
   </div>
 }
 

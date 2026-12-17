@@ -68,6 +68,14 @@ internal sealed class DeckServer : IAsyncDisposable
         application.MapGet("/deck", Connect);
     }
 
+    internal async Task<string> RunLocal(DeckKey key)
+    {
+        var revision = store.Configuration.Revision;
+        var (error, notice) = await Task.Run(() => runtime.Execute(key,
+            () => !stopping.IsCancellationRequested && store.Configuration.Revision == revision, stopping.Token));
+        return error?.Message ?? (notice == null ? "" : Strings.Format(notice.Key, notice.Arguments));
+    }
+
     public async Task Start()
     {
         await application.StartAsync();

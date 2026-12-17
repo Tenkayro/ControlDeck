@@ -11,7 +11,7 @@ namespace ControlDeck.Editor;
 public sealed record DeckChoice(string Id, string Name);
 public sealed record IconChoice(string? Id, string Name);
 public sealed record TileViewModel(int Index, string Label, string Name, string? Symbol, string? Image,
-    string? Background, string? Foreground, bool Selected, bool HasContent);
+    string? Background, string? Foreground, bool Selected, bool HasContent, bool CanRun);
 
 internal interface IEditorDialogs
 {
@@ -187,7 +187,7 @@ public sealed partial class EditorViewModel : ObservableObject
         return new(slot, title, Strings.Format("deck.keyDescription", slot + 1,
             title.Length == 0 ? Strings.Get("deck.empty") : title), ActionCatalog.IconId(key), key.Image,
             hasColor ? ThemeColors.Hex(color) : null,
-            hasColor ? ThemeColors.UseDarkForeground(color) ? "black" : "white" : null, slot == index, custom);
+            hasColor ? ThemeColors.UseDarkForeground(color) ? "black" : "white" : null, slot == index, custom, CanRun(key));
     }
 
     private bool IsTile(int slot) => slot >= 0 && slot < page.Keys.Length;

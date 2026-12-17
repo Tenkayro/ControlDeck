@@ -1,5 +1,7 @@
 using System.Text.Json;
 using ControlDeck.Deck;
+using ControlDeck.Networking;
+using ControlDeck.Localization;
 
 namespace ControlDeck.Editor;
 
@@ -15,12 +17,34 @@ public sealed partial class EditorViewModel
         NavigationTargetLabel, EditStatus, canDeletePage = page.IsFolder || profile.Pages.Count(p => !p.IsFolder) > 1
     };
 
-    internal async Task Handle(string? command, JsonElement request)
+    private static bool CanRun(DeckKey key) => ActionCatalog.Find(key.Action) is { Category: not "navigation" };
+
+    private async Task TileCommand(string command, int slot, DeckServer server)
+    {
+        SelectKey(slot);
+        if (index != slot) return;
+        if (command == "deleteTile") { Clear(); return; }
+        if (!SaveDraft()) return;
+        var key = page.Keys[slot];
+        if (command == "duplicateTile")
+        {
+            if (key == new DeckKey() || Tiles.FirstOrDefault(tile => !tile.HasContent) is not { } target) return;
+            if (UpdateKeys(keys => keys[target.Index] = key)) SelectKey(target.Index);
+            return;
+        }
+        if (!CanRun(key)) throw new LocalizedError("error.unavailable");
+        EditStatus = await server.RunLocal(key);
+    }
+
+    internal async Task Handle(string? command, JsonElement request, DeckServer server)
     {
         string Value() => request.GetProperty("value").GetString() ?? throw new InvalidDataException();
         int Slot(string field) => Tiles.First(tile => tile.Index == request.GetProperty(field).GetInt32()).Index;
         switch (command)
         {
+            case "runTile" or "deleteTile" or "duplicateTile" when Value() == page.Id:
+                await TileCommand(command, Slot("slot"), server);
+                break;
             case "select": SelectKey(Slot("slot")); break;
             case "move": Move(Slot("from"), Slot("slot")); break;
             case "assign": await Assign(Slot("slot"), ActionCatalog.Find(Value()) ?? throw new InvalidDataException()); break;

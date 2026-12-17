@@ -4,7 +4,7 @@ export type Choice = { id: string; name: string }
 export type Action = Choice & { icon: string; category: string }
 export type Tile = {
   index: number; label: string; name: string; symbol: string | null; image: string | null
-  selected: boolean; hasContent: boolean; background: string | null; foreground: string | null
+  selected: boolean; canRun: boolean; hasContent: boolean; background: string | null; foreground: string | null
 }
 export type Deck = {
   profiles: Choice[]; pages: Choice[]; profileId: string; pageId: string; screens: number[]

@@ -156,7 +156,7 @@ public sealed partial class ShellWindow
             else if (settings != null && command == "discordCancel") discordLink?.Cancel();
             else if (settings is { } s) SettingsCommand(s, command, request);
             else if (command == "discordChannel") await ChooseDiscordChannel();
-            else await Model.Handle(command, request);
+            else await Model.Handle(command, request, server);
 
             if (sender != browser) return;
             if (devices is { } pair)
