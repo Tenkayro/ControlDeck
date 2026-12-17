@@ -364,20 +364,19 @@ private fun Status(connection: Connection, pc: String?, open: () -> Unit) {
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val deviceName = pc?.takeIf { it.isNotBlank() }
-    Row(Modifier.height(44.dp).widthIn(max = 170.dp)
+    Box(Modifier.height(52.dp).widthIn(max = 170.dp)
         .clickable(enabled = connection != Connection.PAIRING, role = Role.Button, onClick = open)
-        .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f, fill = false)) {
-            if (deviceName != null) Text(deviceName, style = MaterialTheme.typography.labelLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(8.dp).background(color.copy(alpha = 0.24f), CircleShape).padding(2.dp)
-                    .background(color, CircleShape))
-                Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            }
+        .padding(horizontal = 6.dp)) {
+        if (deviceName != null) Text(deviceName, Modifier.align(Alignment.TopStart).padding(end = 20.dp),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.align(Alignment.CenterStart).padding(end = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(8.dp).background(color.copy(alpha = 0.24f), CircleShape).padding(2.dp)
+                .background(color, CircleShape))
+            Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
-        DeckIcon("ChevronDown", color, size = 14.dp)
+        DeckIcon("ChevronDown", color, Modifier.align(Alignment.CenterEnd), size = 14.dp)
     }
 }
 
