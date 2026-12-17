@@ -177,6 +177,7 @@ internal sealed class DeckServer : IAsyncDisposable
     internal static byte[] ConfigurationMessage(DeckConfiguration configuration) => JsonSerializer.SerializeToUtf8Bytes(new
     {
         type = "configuration",
+        pcName = Environment.MachineName,
         protocol = 1,
         configuration.Revision,
         profiles = configuration.Profiles.Select(profile => new

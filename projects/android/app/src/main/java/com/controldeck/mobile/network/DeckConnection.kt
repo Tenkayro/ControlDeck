@@ -49,7 +49,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     private val commandTimeout = Runnable(::commandTimedOut)
 
     private val _deck = MutableStateFlow(DeckState(
-        connection = if (host == null) Connection.UNPAIRED else Connection.OFFLINE,
+        connection = idleState(),
         configuration = host?.let { store.readConfiguration(it.endpoint.pin) },
     ))
     val deck = _deck.asStateFlow()
@@ -61,6 +61,27 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     val message = _message.asStateFlow()
     val address: String?
         get() = host?.endpoint?.let { "${it.host}:${it.port}" }
+
+    private fun idleState() = when {
+        host == null -> Connection.UNPAIRED
+        store.paused -> Connection.DISCONNECTED
+        else -> Connection.OFFLINE
+    }
+
+    fun pauseConnection() {
+        if (host == null || pairingCall != null) return
+        store.paused = true
+        disconnect()
+        showConnection(Connection.DISCONNECTED)
+    }
+
+    fun resumeConnection() {
+        if (host == null || pairingCall != null) return
+        store.paused = false
+        disconnect()
+        retry = 0
+        connect()
+    }
 
     fun start() {
         running = true
@@ -131,11 +152,12 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
             val saved = runCatching { store.setPairedHost(paired) }.isSuccess
             if (saved) {
                 val unchanged = host?.endpoint?.pin == paired.endpoint.pin
+                store.paused = false
                 host = paired
                 _deck.value = DeckState(Connection.OFFLINE, _deck.value.configuration.takeIf { unchanged })
             } else _message.value = tr("error.pairSave")
         } else _message.value = failure
-        showConnection(if (host == null) Connection.UNPAIRED else Connection.OFFLINE)
+        showConnection(idleState())
         retry = 0
         connect()
     }
@@ -164,7 +186,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
         }
         disconnect()
         host = updated
-        showConnection(Connection.OFFLINE)
+        showConnection(idleState())
         retry = 0
         connect()
     }
@@ -201,7 +223,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     private fun connect() {
         handler.removeCallbacks(reconnect)
         val paired = host ?: return
-        if (!running || socket != null || pairingCall != null) return
+        if (!running || store.paused || socket != null || pairingCall != null) return
         if (retry == 0) showConnection(Connection.CONNECTING)
         val transport = client ?: pinnedTransport(paired.endpoint).also { client = it }
         val request = Request.Builder().url(paired.endpoint.url("deck"))

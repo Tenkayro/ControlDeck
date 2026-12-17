@@ -28,6 +28,10 @@ internal class DeviceStore(context: Context) {
     private val values = context.getSharedPreferences("deck", Context.MODE_PRIVATE)
     private val configuration = AtomicFile(File(context.filesDir, "configuration.json"))
 
+    var paused: Boolean
+        get() = values.getBoolean("paused", false)
+        set(value) { values.edit().putBoolean("paused", value).apply() }
+
     fun pairedHost(): PairedHost? = values.getString("host", null)?.let { sealed ->
         runCatching {
             val bytes = Base64.decode(sealed, Base64.NO_WRAP)
@@ -52,7 +56,7 @@ internal class DeviceStore(context: Context) {
 
     fun clear() {
         configuration.delete()
-        check(values.edit().remove("host").remove("profile").remove("page").commit())
+        check(values.edit().remove("paused").remove("host").remove("profile").remove("page").commit())
     }
 
     fun readConfiguration(pin: String): Configuration? = runCatching {

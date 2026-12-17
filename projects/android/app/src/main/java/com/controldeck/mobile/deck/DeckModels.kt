@@ -31,7 +31,7 @@ data class DeckProfile(
     val folders: Map<String, List<DeckPage>> = emptyMap(),
 )
 
-data class Configuration(val revision: String, val profiles: List<DeckProfile>) {
+data class Configuration(val revision: String, val profiles: List<DeckProfile>, val pcName: String) {
     companion object {
         fun read(json: JSONObject): Configuration {
             if (json.getInt("protocol") != 1) throw UnsupportedDeckProtocol()
@@ -41,7 +41,7 @@ data class Configuration(val revision: String, val profiles: List<DeckProfile>) 
                     folder.getString("id") to readPages(folder.getJSONArray("pages"))
                 }.orEmpty().toMap()
                 DeckProfile(profile.getString("id"), profileName, readPages(profile.getJSONArray("pages")), folders)
-            }.also { require(it.isNotEmpty()) })
+            }.also { require(it.isNotEmpty()) }, json.optString("pcName").trim().take(64))
         }
 
         private fun readPages(pages: JSONArray): List<DeckPage> = pages.objects { page ->
@@ -89,7 +89,7 @@ data class Hardware(
     }
 }
 
-enum class Connection { UNPAIRED, PAIRING, CONNECTING, ONLINE, OFFLINE, REVOKED, UNTRUSTED }
+enum class Connection { UNPAIRED, PAIRING, CONNECTING, ONLINE, OFFLINE, DISCONNECTED, REVOKED, UNTRUSTED }
 
 data class DeckState(
     val connection: Connection = Connection.UNPAIRED,

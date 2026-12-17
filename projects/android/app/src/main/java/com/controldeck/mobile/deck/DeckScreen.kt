@@ -178,6 +178,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         }
         scope.launch { snackbar.showSnackbar(tr("nav.targetUnavailable")) }
     }
+    val pc = deck.configuration?.pcName?.takeIf { it.isNotBlank() } ?: connection.address
     BackHandler(enabled = folderId != null && dialog.isEmpty()) { back() }
     MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -208,7 +209,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (folderId == null || pages.size > 1) Spacer(Modifier.weight(1f))
-                    Status(deck.connection)
+                    Status(deck.connection, pc) { dialog = if (pc == null) "pair" else "connection" }
                     val settingsLabel = tr("app.settings")
                     TextButton(onClick = { dialog = "settings" }, modifier = Modifier.size(48.dp, 44.dp).semantics { contentDescription = settingsLabel },
                         contentPadding = PaddingValues(0.dp)) {
@@ -216,7 +217,14 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                     }
                 }
 
-                if (profile == null || pager == null) {
+                if (deck.connection == Connection.DISCONNECTED) {
+                    Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                        Text(pc.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        Text(tr("devices.savedHint"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = connection::resumeConnection) { Text(tr("devices.reconnect")) }
+                    }
+                } else if (profile == null || pager == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (deck.connection == Connection.UNPAIRED || deck.connection == Connection.REVOKED ||
                             deck.connection == Connection.UNTRUSTED) {
@@ -246,6 +254,41 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         }
 
         when (dialog) {
+            "connection" -> AlertDialog(
+                onDismissRequest = { dialog = "" },
+                title = { Text(pc.orEmpty()) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(connectionLabel(deck.connection))
+                        if (pc != connection.address) Text(connection.address.orEmpty())
+                        when (deck.connection) {
+                            Connection.ONLINE, Connection.DISCONNECTED -> Text(tr("devices.savedHint"))
+                            Connection.OFFLINE -> Text(tr("devices.retryHint"))
+                            else -> Unit
+                        }
+                    }
+                },
+                confirmButton = {
+                    when (deck.connection) {
+                        Connection.ONLINE, Connection.CONNECTING -> TextButton(onClick = {
+                            connection.pauseConnection()
+                            dialog = ""
+                        }) { Text(tr("devices.disconnect")) }
+                        Connection.OFFLINE, Connection.DISCONNECTED -> Button(onClick = {
+                            connection.resumeConnection()
+                            dialog = ""
+                        }) { Text(tr("devices.reconnect")) }
+                        else -> TextButton(onClick = { dialog = "pair" }) { Text(tr("devices.pair")) }
+                    }
+                },
+                dismissButton = {
+                    if (deck.connection == Connection.OFFLINE) TextButton(onClick = {
+                        connection.pauseConnection()
+                        dialog = ""
+                    }) { Text(tr("devices.disconnect")) }
+                    else TextButton(onClick = { dialog = "" }) { Text(tr("app.cancel")) }
+                },
+            )
             "settings" -> SettingsDialog(preferences, connection.address, connection::setPreferences, { dialog = it })
             "updates", "updateNotice" -> {
                 val automatic = dialog == "updateNotice"
@@ -265,9 +308,8 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     }
 }
 
-@Composable
-private fun Status(connection: Connection) {
-    val label = when (connection) {
+private fun connectionLabel(connection: Connection) = when (connection) {
+        Connection.DISCONNECTED -> tr("devices.disconnected")
         Connection.UNPAIRED -> tr("devices.unpaired")
         Connection.PAIRING -> tr("devices.pairing")
         Connection.CONNECTING -> tr("devices.connecting")
@@ -276,14 +318,26 @@ private fun Status(connection: Connection) {
         Connection.REVOKED -> tr("devices.revoked")
         Connection.UNTRUSTED -> tr("devices.untrusted")
     }
+
+@Composable
+private fun Status(connection: Connection, pc: String?, open: () -> Unit) {
+    val label = connectionLabel(connection)
     val color = when (connection) {
         Connection.ONLINE -> MaterialTheme.colorScheme.primary
         Connection.REVOKED, Connection.UNTRUSTED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.height(44.dp).widthIn(max = 170.dp)
+        .clickable(enabled = connection != Connection.PAIRING, role = Role.Button, onClick = open)
+        .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(7.dp).background(color, CircleShape))
-        Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Column(Modifier.weight(1f, fill = false)) {
+            if (pc != null) Text(pc, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        DeckIcon("ChevronDown", color, size = 14.dp)
     }
 }
 
