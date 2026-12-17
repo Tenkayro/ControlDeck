@@ -358,19 +358,24 @@ private fun connectionLabel(connection: Connection) = when (connection) {
 private fun Status(connection: Connection, pc: String?, open: () -> Unit) {
     val label = connectionLabel(connection)
     val color = when (connection) {
-        Connection.ONLINE -> MaterialTheme.colorScheme.primary
-        Connection.REVOKED, Connection.UNTRUSTED -> MaterialTheme.colorScheme.error
+        Connection.ONLINE -> Color(0xFF4CAF50)
+        Connection.CONNECTING, Connection.PAIRING -> Color(0xFFFFC107)
+        Connection.OFFLINE, Connection.REVOKED, Connection.UNTRUSTED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val deviceName = pc?.takeIf { it.isNotBlank() }
     Row(Modifier.height(44.dp).widthIn(max = 170.dp)
         .clickable(enabled = connection != Connection.PAIRING, role = Role.Button, onClick = open)
         .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(7.dp).background(color, CircleShape))
         Column(Modifier.weight(1f, fill = false)) {
-            if (pc != null) Text(pc, style = MaterialTheme.typography.labelLarge,
+            if (deviceName != null) Text(deviceName, style = MaterialTheme.typography.labelLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).background(color.copy(alpha = 0.24f), CircleShape).padding(2.dp)
+                    .background(color, CircleShape))
+                Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
         }
         DeckIcon("ChevronDown", color, size = 14.dp)
     }
