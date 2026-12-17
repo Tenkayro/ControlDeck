@@ -43,6 +43,10 @@ internal sealed class DeckServer : IAsyncDisposable
     {
         this.store = store;
         runtime = new(store);
+        runtime.Refreshed += () =>
+        {
+            foreach (var session in sessions.Values) session.Wake();
+        };
         certificate = Pairing.Certificate(store);
         Pairing = new(store, certificate.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant());
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -153,7 +157,7 @@ internal sealed class DeckServer : IAsyncDisposable
     private async Task Publish(Session session)
     {
         string? revision = null;
-        using var interval = new PeriodicTimer(TimeSpan.FromMilliseconds(750));
+
         do
         {
             var configuration = store.Configuration;
@@ -171,7 +175,7 @@ internal sealed class DeckServer : IAsyncDisposable
             var lease = session.MakeLease();
             await session.Send(new { type = "live", lease, hardware = runtime.Hardware, states });
         }
-        while (await interval.WaitForNextTickAsync(session.Token));
+        while (await session.WaitForUpdate());
     }
 
     internal static byte[] ConfigurationMessage(DeckConfiguration configuration) => JsonSerializer.SerializeToUtf8Bytes(new
@@ -337,8 +341,24 @@ internal sealed class DeckServer : IAsyncDisposable
         public long LastPress;
         public long LastSequence { get; set; }
 
+        private readonly SemaphoreSlim updates = new(0, 1);
+
+        public void Wake()
+        {
+            lock (updates)
+                if (updates.CurrentCount == 0) updates.Release();
+        }
+
+        public async Task<bool> WaitForUpdate()
+        {
+            await updates.WaitAsync(750, Token);
+            return !Token.IsCancellationRequested;
+        }
+
         public string MakeLease()
         {
+            if (current is { } recent && Stopwatch.GetElapsedTime(recent.Issued) < TimeSpan.FromMilliseconds(600))
+                return recent.Id;
             var lease = new Lease(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)), Stopwatch.GetTimestamp());
             Volatile.Write(ref previous, Volatile.Read(ref current));
             Volatile.Write(ref current, lease);

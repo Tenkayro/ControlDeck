@@ -4,6 +4,14 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,18 +83,18 @@ import kotlinx.coroutines.launch
 
 private val dark = darkColorScheme(
     primary = Color(0xFF78E0C1), onPrimary = Color(0xFF0C3129),
-    background = Color.Black, onBackground = Color(0xFFF4F4F4),
-    surface = Color(0xFF15171A), onSurface = Color(0xFFF4F4F4),
-    surfaceVariant = Color(0xFF24272B), onSurfaceVariant = Color(0xFFBFC3CA),
-    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0D0E10),
-    surfaceContainer = Color(0xFF15171A), surfaceContainerHigh = Color(0xFF1B1E22),
-    surfaceContainerHighest = Color(0xFF24272B), outline = Color(0xFF777E88), outlineVariant = Color(0xFF383C42),
+    background = Color(0xFF090909), onBackground = Color(0xFFF4F4F4),
+    surface = Color(0xFF1B1B1B), onSurface = Color(0xFFF4F4F4),
+    surfaceVariant = Color(0xFF252525), onSurfaceVariant = Color(0xFFBFC3CA),
+    surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF0D0E10),
+    surfaceContainer = Color(0xFF1B1B1B), surfaceContainerHigh = Color(0xFF1B1E22),
+    surfaceContainerHighest = Color(0xFF252525), outline = Color(0xFF777E88), outlineVariant = Color(0xFF383838),
 )
 private val light = lightColorScheme(
     primary = Color(0xFF126F59), onPrimary = Color.White,
-    background = Color(0xFFF3F6F7), onBackground = Color(0xFF152730),
+    background = Color(0xFFFAFAFA), onBackground = Color(0xFF171717),
     surface = Color.White, onSurface = Color(0xFF152730),
-    onSurfaceVariant = Color(0xFF4C626C), outlineVariant = Color(0xFFD5E0E4),
+    onSurfaceVariant = Color(0xFF4C626C), outlineVariant = Color(0xFFE0E0E0),
 )
 
 @Composable
@@ -148,7 +156,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
         folderPath = ArrayList(activePath.dropLast(1))
     }
     fun showPage(index: Int) {
-        if (pager != null && index in pages.indices) scope.launch { pager.scrollToPage(index) }
+        if (pager != null && index in pages.indices) scope.launch { pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = .92f, stiffness = 650f)) }
     }
     fun showRoot(target: DeckProfile, page: DeckPage) {
         if (target.id == profile?.id && folderId == null) showPage(pageIds.indexOf(page.id))
@@ -358,7 +366,7 @@ private fun connectionLabel(connection: Connection) = when (connection) {
 private fun Status(connection: Connection, pc: String?, open: () -> Unit) {
     val label = connectionLabel(connection)
     val color = when (connection) {
-        Connection.ONLINE -> Color(0xFF4CAF50)
+        Connection.ONLINE -> MaterialTheme.colorScheme.primary
         Connection.CONNECTING, Connection.PAIRING -> Color(0xFFFFC107)
         Connection.OFFLINE, Connection.REVOKED, Connection.UNTRUSTED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -438,8 +446,17 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
     }
     val textColor = if (!hasContent) colors.onSurfaceVariant else if (fill.luminance() > 0.179f) Color.Black else Color.White
     val active = state == "on"
-    val activeColor = readableAccent(colors.primary, fill, textColor == Color.Black)
-    val outline = if (active) activeColor else colors.outlineVariant
+    val activeColor = remember(colors.primary, fill) { readableAccent(colors.primary, fill, textColor == Color.Black) }
+    var pressed by remember(key, enabled) { mutableStateOf(false) }
+    val scale = animateFloatAsState(if (pressed) .955f else 1f,
+        spring(dampingRatio = .78f, stiffness = 1450f), label = "Key press")
+    val outline by animateColorAsState(if (active || pressed) activeColor else colors.outlineVariant,
+        spring(stiffness = 1300f), label = "Key border")
+    val surface by animateColorAsState(lerp(fill, activeColor, when {
+        pressed -> .19f
+        active -> .09f
+        else -> 0f
+    }), spring(stiffness = 1400f), label = "Key surface")
     val statusText = when (state) {
         "on" -> when (key.action) {
             "audio.mute", "audio.mic", "obs.mute", "discord.mute" -> tr("status.muted")
@@ -456,9 +473,16 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
     val shape = RoundedCornerShape(7.dp)
     val interactive = enabled && state != "unavailable"
     val behavior = if (position != null) Modifier
-    else Modifier.clickable(enabled = interactive, role = Role.Button, onClick = press)
+    else Modifier.pointerInput(key, interactive) {
+        if (!interactive) return@pointerInput
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            pressed = true
+            try { waitForUpOrCancellation() } finally { pressed = false }
+        }
+    }.clickable(enabled = interactive, role = Role.Button, onClick = press)
     Box(
-        modifier.clip(shape).background(fill).border(if (active) 2.dp else 1.dp, outline, shape)
+        modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(shape).background(surface).border(if (active) 2.dp else 1.dp, outline, shape)
             .then(behavior).padding(3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -478,7 +502,7 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
             if (position != null)
                 Text(position, color = textColor, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else if (bitmap != null) Image(bitmap, null, Modifier.size(iconSize))
-            else if (hasContent) DeckIcon(key.iconId ?: "Grid", iconColor, size = iconSize)
+            else if (hasContent) DeckIcon(key.iconId ?: "Grid", if (active && key.iconColor == null) activeColor else iconColor, size = iconSize)
             if (key.label.isNotEmpty())
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -507,7 +531,8 @@ private fun Meter(name: String, value: Int?, modifier: Modifier, detail: String?
             Text(if (detail == null) text else tr("status.meterDetail", text, detail), color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        LinearProgressIndicator(progress = { (value ?: 0) / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp),
+        val progress = animateFloatAsState((value ?: 0) / 100f, spring(dampingRatio = 1f, stiffness = 220f), label = name)
+        LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp),
             trackColor = MaterialTheme.colorScheme.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
     }
 }

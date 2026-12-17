@@ -35,12 +35,21 @@ internal sealed class ActionRuntime : IDisposable
     public static string StateId(DeckKey key) => ObsActionOptions.For(key.Action).Length > 0
         ? key.Action + ":" + key.Argument : key.Action;
 
+    private readonly SemaphoreSlim refresh = new(0, 1);
+    private readonly SemaphoreSlim refreshObs = new(0, 1);
+    internal event Action? Refreshed;
+
     public async Task Monitor(CancellationToken stopping)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        do
+        long nextSample = 0;
+        var requested = false;
+        while (!stopping.IsCancellationRequested)
         {
-            Volatile.Write(ref hardwareStatus, hardware.Sample());
+            if (Environment.TickCount64 >= nextSample)
+            {
+                Volatile.Write(ref hardwareStatus, hardware.Sample());
+                nextSample = Environment.TickCount64 + 1000;
+            }
             var states = new Dictionary<string, string>(StringComparer.Ordinal);
             try { AudioControls.Read(states); }
             catch (Exception error) { Debug.WriteLine(error); }
@@ -53,8 +62,9 @@ internal sealed class ActionRuntime : IDisposable
             try { await media.Read(states, stopping); }
             catch (Exception error) { Debug.WriteLine(error); }
             Volatile.Write(ref actionStates, states);
+            if (requested) Refreshed?.Invoke();
+            requested = await refresh.WaitAsync(1000, stopping);
         }
-        while (await timer.WaitForNextTickAsync(stopping));
     }
 
     private Dictionary<string, string> obsStates = new();
@@ -62,8 +72,8 @@ internal sealed class ActionRuntime : IDisposable
 
     public async Task MonitorObs(CancellationToken stopping)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        do
+        var requested = false;
+        while (!stopping.IsCancellationRequested)
         {
             var data = store.Data;
             var keys = data.Profiles.SelectMany(profile => profile.Pages).SelectMany(page => page.Keys)
@@ -79,8 +89,9 @@ internal sealed class ActionRuntime : IDisposable
                 catch (Exception error) { Debug.WriteLine(error); Volatile.Write(ref obsStates, new()); }
                 finally { System.Threading.Monitor.Exit(obsGate); }
             }
+            if (requested) Refreshed?.Invoke();
+            requested = await refreshObs.WaitAsync(1000, stopping);
         }
-        while (await timer.WaitForNextTickAsync(stopping));
     }
 
     internal string[] ObsChoices(string action, string field, string dependency)
@@ -100,7 +111,12 @@ internal sealed class ActionRuntime : IDisposable
             if (!isCurrent()) return (new("error.outdated"), null);
             if (key.Action.StartsWith("audio.")) AudioControls.Execute(key.Action, key.Argument);
             else if (key.Action.StartsWith("discord.", StringComparison.Ordinal))
-                return (null, await DiscordActions.Execute(Discord, key, isCurrent, cancel));
+            {
+                var notice = await DiscordActions.Execute(Discord, key, isCurrent, cancel);
+                if (DiscordVolume.IsVolume(key.Action)) Request(refresh);
+                else Refreshed?.Invoke();
+                return (null, notice);
+            }
             else if (key.Action.StartsWith("obs."))
             {
                 if (!System.Threading.Monitor.TryEnter(obsGate)) return (new("error.obsBusy"), null);
@@ -108,6 +124,8 @@ internal sealed class ActionRuntime : IDisposable
                 finally { System.Threading.Monitor.Exit(obsGate); }
             }
             else await WindowsActions.Execute(key.Action, key.Argument, cancel);
+            if (key.Action.StartsWith("obs.")) Request(refreshObs);
+            else if (key.Action.StartsWith("audio.") || key.Action.StartsWith("media.")) Request(refresh);
             return (null, null);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
@@ -126,11 +144,19 @@ internal sealed class ActionRuntime : IDisposable
         finally { execution.Release(); }
     }
 
+    // Execute is serialized. Coalesce presses while a refresh is queued.
+    private static void Request(SemaphoreSlim signal)
+    {
+        if (signal.CurrentCount == 0) signal.Release();
+    }
+
     public void Dispose()
     {
         lock (obsGate) obs.Dispose();
         Discord.Dispose();
         hardware.Dispose();
+        refresh.Dispose();
+        refreshObs.Dispose();
         execution.Dispose();
     }
 }
