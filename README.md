@@ -16,6 +16,10 @@ Run `bun install` once from the repository root.
 
 The original `bun dev:windows` and `bun dev:android` commands are aliases. Builds use temporary compiler processes. The C# host loads React locally in the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use `bun run build:editor` to check and bundle just the frontend.
 
+## Release
+
+Run `bun run release` on `main`. The command commits all pending changes, including deletions and new non-ignored files, builds both apps, checks APK signing compatibility, pushes main and publishes the GitHub release. Review `git status` first. A failed build leaves the local commit intact.
+
 ## Set it up
 
 1. Install ControlDeck on your PC and phone, then connect both to the same local network.

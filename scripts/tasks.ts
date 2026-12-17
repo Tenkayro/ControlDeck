@@ -11,11 +11,34 @@ const dist = join(root, "dist");
 const repository = "Tenkayro/ControlDeck";
 const versionPattern = /^v?(0|[1-9]\d*)\.0\.0$/;
 
+const releasing = process.argv[2] === "release";
+let step = "Start";
+
+function progress(label: string) {
+  step = label;
+  console.log("› " + label);
+}
+
+function details(output: string) {
+  const lines = output.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const errors = lines.filter(line => /error[: ]|fatal:|^e: |^>|fehler|denied|rejected/i.test(line) && !line.startsWith("> Task"));
+  return [...new Set(errors.length ? errors : lines.slice(-4))].slice(0, 5).join("\n");
+}
+
 async function run(command: string[], capture = false, cwd = root, env = process.env) {
-  const process = Bun.spawn(command, { cwd, env, stdout: capture ? "pipe" : "inherit", stderr: "inherit", stdin: "inherit" });
-  const result = process.stdout ? new Response(process.stdout).text() : Promise.resolve("");
-  if (await process.exited !== 0) throw new Error(command.slice(0, 3).join(" ") + " failed");
-  return (await result).trim();
+  const quiet = capture || releasing;
+  const child = Bun.spawn(command, { cwd, env, stdout: quiet ? "pipe" : "inherit",
+    stderr: quiet ? "pipe" : "inherit", stdin: "inherit" });
+  const [out, err, code] = await Promise.all([
+    child.stdout ? new Response(child.stdout).text() : "",
+    child.stderr ? new Response(child.stderr).text() : "",
+    child.exited,
+  ]);
+  if (code !== 0) {
+    const tool = command[0] === "cmd.exe" ? "Gradle" : command[0];
+    throw new Error(details(out + "\n" + err) || tool + " beendet mit Code " + code);
+  }
+  return out.trim();
 }
 
 function gradle(args: string[], env = process.env) {
@@ -48,22 +71,43 @@ async function remoteMajor() {
 }
 
 async function release() {
-  await run(["gh", "auth", "status"]);
-  const origin = await run(["git", "remote", "get-url", "origin"], true);
-  if (!/^(https:\/\/github\.com\/|git@github\.com:)Tenkayro\/ControlDeck(?:\.git)?$/i.test(origin)) {
-    throw new Error("origin must point to " + repository);
-  }
-  if (await run(["git", "status", "--porcelain"], true) || await run(["git", "branch", "--show-current"], true) !== "main") {
-    throw new Error("A release requires a clean main branch.");
-  }
-  const commit = await run(["git", "rev-parse", "HEAD"], true);
+  progress("Git und GitHub prüfen");
+  const branch = await run(["git", "branch", "--show-current"]);
+  if (branch !== "main") throw new Error("Aktuell auf " + (branch || "abgelöstem HEAD") + ". Bitte zuerst zu main wechseln.");
+  const origin = await run(["git", "remote", "get-url", "origin"]);
+  if (!/^(https:\/\/github\.com\/|git@github\.com:)Tenkayro\/ControlDeck(?:\.git)?$/i.test(origin))
+    throw new Error("Das Git-Remote origin muss auf " + repository + " zeigen.");
+  const conflicts = await run(["git", "diff", "--name-only", "--diff-filter=U"]);
+  if (conflicts) throw new Error("Zuerst Git-Konflikte lösen:\n" + conflicts);
+  await run(["gh", "auth", "status", "--hostname", "github.com"]).catch(error => {
+    throw new Error(error.message + "\nGitHub CLI installieren und mit gh auth login anmelden.");
+  });
+
+  progress("Version und Android-Signatur vorbereiten");
   const major = await remoteMajor();
   const signing = await androidSigning(major === 0);
   const version = (major + 1) + ".0.0";
   const tag = "v" + version;
   const output = join(dist, tag);
-  await Promise.all([buildAndroid(version, output, signing), buildWindows(version, output)]);
+  const status = () => run(["git", "status", "--porcelain"]);
+  if (await status()) {
+    progress("Projektänderungen für " + tag + " committen");
+    const files = await run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+    const sensitive = files.split("\0").filter(file =>
+      /(?:^|\/)(?:\.env(?:\..*)?|id_(?:rsa|ed25519)|credentials\.json)$|\.(?:pem|key|pfx|p12|jks|keystore|dpapi)$/i.test(file));
+    if (sensitive.length) throw new Error("Mögliche Zugangsdaten vor dem Commit aus Git ausschließen:\n" + sensitive.join("\n"));
+    await run(["git", "add", "-A"]);
+    await run(["git", "commit", "-m", "Prepare ControlDeck " + tag]);
+  }
+
+  const commit = await run(["git", "rev-parse", "HEAD"]);
+  progress(tag + " für Android und Windows bauen");
+  const builds = await Promise.allSettled([buildAndroid(version, output, signing), buildWindows(version, output)]);
+  const failures = builds.flatMap((build, i) => build.status === "rejected"
+    ? [(i === 0 ? "Android" : "Windows") + " — " + build.reason.message] : []);
+  if (failures.length) throw new Error(failures.join("\n"));
   if (major > 0) {
+    progress("Signatur mit der letzten APK vergleichen");
     const previous = await mkdtemp(join(tmpdir(), "controldeck-previous-"));
     try {
       await run(["gh", "release", "download", "--repo", repository, "--pattern", "ControlDeck.apk", "--dir", previous]);
@@ -72,14 +116,17 @@ async function release() {
       await rm(previous, { recursive: true, force: true });
     }
   }
-  if (await run(["git", "rev-parse", "HEAD"], true) !== commit || await run(["git", "status", "--porcelain"], true)) {
-    throw new Error("The checkout changed during the release build.");
-  }
+  progress("Stand prüfen und main pushen");
+  if (await run(["git", "rev-parse", "HEAD"]) !== commit || await status() ||
+      await run(["git", "branch", "--show-current"]) !== "main")
+    throw new Error("Das Projekt wurde während des Builds geändert. Bitte bun run release erneut ausführen.");
   await run(["git", "push", "origin", commit + ":refs/heads/main"]);
-  // Upload both assets before making the release visible to update clients.
+  progress("GitHub-Entwurf erstellen und beide Dateien hochladen");
   await run(["gh", "release", "create", tag, join(output, "ControlDeck-Setup.exe"), join(output, "ControlDeck.apk"),
     "--repo", repository, "--target", commit, "--title", "ControlDeck " + version, "--generate-notes", "--draft"]);
+  progress(tag + " veröffentlichen");
   await run(["gh", "release", "edit", tag, "--repo", repository, "--draft=false", "--latest"]);
+  console.log("✓ https://github.com/" + repository + "/releases/tag/" + tag);
 }
 
 async function startVersion() {
@@ -88,31 +135,44 @@ async function startVersion() {
   return versionPattern.test(tag) ? tag.slice(1) : "1.0.0";
 }
 
-const version = Bun.env.CONTROLDECK_BUILD_VERSION ??
-  (process.argv[2]?.startsWith("start:") ? await startVersion() : "1.0.0");
-if (!versionPattern.test(version) || version.startsWith("v")) throw new Error("Expected build version X.0.0");
-switch (process.argv[2]) {
-  case "start:android":
-    await gradle([":app:assembleDebug", "-PcontrolDeckVersion=" + version]);
-    await startAndroid(join(android, "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
-    break;
-  case "start:windows":
-    await run(["dotnet", "build", "--disable-build-servers", "-p:UseSharedCompilation=false",
-      "-p:Version=" + version, "-o", "bin/start"], false, windows);
-    await run([join(windows, "bin", "start", "ControlDeck.exe"), "--exit-on-close"], false, windows);
-    break;
-  case "build:android":
-    await buildAndroid(version, dist);
-    break;
-  case "build:windows":
-    await buildWindows(version, dist);
-    break;
-  case "build:all":
-    await Promise.all([buildAndroid(version, dist), buildWindows(version, dist)]);
-    break;
-  case "release":
-    await release();
-    break;
-  default:
-    throw new Error("Unknown ControlDeck task");
+async function main() {
+  const version = Bun.env.CONTROLDECK_BUILD_VERSION ??
+    (process.argv[2]?.startsWith("start:") ? await startVersion() : "1.0.0");
+  if (!versionPattern.test(version) || version.startsWith("v")) throw new Error("Expected build version X.0.0");
+  switch (process.argv[2]) {
+    case "start:android":
+      await gradle([":app:assembleDebug", "-PcontrolDeckVersion=" + version]);
+      await startAndroid(join(android, "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
+      break;
+    case "start:windows":
+      await run(["dotnet", "build", "--disable-build-servers", "-p:UseSharedCompilation=false",
+        "-p:Version=" + version, "-o", "bin/start"], false, windows);
+      await run([join(windows, "bin", "start", "ControlDeck.exe"), "--exit-on-close"], false, windows);
+      break;
+    case "build:android":
+      await buildAndroid(version, dist);
+      break;
+    case "build:windows":
+      await buildWindows(version, dist);
+      break;
+    case "build:all":
+      await Promise.all([buildAndroid(version, dist), buildWindows(version, dist)]);
+      break;
+    case "release":
+      await release();
+      break;
+    default:
+      throw new Error("Unknown ControlDeck task");
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  const title = releasing ? "Release gestoppt — " + step : "Fehler bei " + process.argv[2];
+  console.error("\n✗ " + title + "\n" + message);
+  if (/non-fast-forward|fetch first/i.test(message))
+    console.error("Auf GitHub liegen neuere Commits. Mit git pull --rebase integrieren und erneut starten.");
+  process.exitCode = 1;
 }
