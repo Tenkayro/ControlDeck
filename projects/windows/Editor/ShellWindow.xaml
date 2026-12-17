@@ -4,9 +4,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:loc="using:ControlDeck.Localization">
   <Grid x:Name="Root" RequestedTheme="Dark" RowDefinitions="Auto,*">
-    <TitleBar x:Name="Header" Title="{loc:Text Key=app.name}">
-      <TitleBar.IconSource><BitmapIconSource UriSource="ms-appx:///ControlDeck.ico" ShowAsMonochrome="False" /></TitleBar.IconSource>
-    </TitleBar>
+    <Grid x:Name="Header" Height="40" Background="#111111">
+      <StackPanel Orientation="Horizontal" Spacing="10" Margin="20,0,0,0" VerticalAlignment="Center">
+        <BitmapIcon UriSource="ms-appx:///ControlDeck.ico" Foreground="{StaticResource DeckAccent}" Width="17" Height="17" />
+        <TextBlock Text="{loc:Text Key=app.name}" FontSize="13" FontWeight="SemiBold" />
+      </StackPanel>
+    </Grid>
     <Grid Grid.Row="1">
       <TextBlock x:Name="Failure" Text="{loc:Text Key=editor.failed}" HorizontalAlignment="Center"
                  VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />

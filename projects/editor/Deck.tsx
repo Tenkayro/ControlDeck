@@ -1,22 +1,28 @@
 import { useRef, useState } from 'react'
 import { beginDrag } from './drag'
-import { edit, send, t, type Action, type Choice, type Deck } from './bridge'
+import { edit, send, t, type Action, type Choice, type Deck, type Status } from './bridge'
 import { Icon, IconPicker } from './Icon'
 
-function Collection({kind, items, selected, removable}: {
-  kind: 'Profile' | 'Page'; items: Choice[]; selected: string; removable: boolean
+function Collection({kind, items, selected, removable, folders = []}: {
+  kind: 'Profile' | 'Page'; items: Choice[]; selected: string; removable: boolean; folders?: string[]
 }) {
+  const options = (folder: boolean) => items.filter(item => folders.includes(item.id) === folder)
+    .map(item => <option key={item.id} value={item.id}>{item.name}</option>)
   const field = kind.toLowerCase()
   const menu = field + '-menu'
   return <div className="collection">
-    <label>{t('deck.' + field)}
+    <label>{t(folders.includes(selected) ? 'action.nav.folder.name' : 'deck.' + field)}
       <select value={selected} onChange={e => send(field, e.target.value)}>
-        {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {folders.length ? <>
+          <optgroup label={t('nav.pages')}>{options(false)}</optgroup>
+          <optgroup label={t('nav.folders')}>{options(true)}</optgroup>
+        </> : options(false)}
       </select>
     </label>
+    {kind === 'Page' && <button title={t('deck.newPage')} aria-label={t('deck.newPage')} onClick={() => send('createPage')}>+</button>}
     <button popoverTarget={menu} title={t('deck.' + field + 's')} style={{anchorName: '--' + menu}}>•••</button>
     <div popover="auto" id={menu} style={{positionAnchor: '--' + menu}}>
-      {['create','rename','delete'].map(op =>
+      {['create','rename','delete'].filter(op => kind !== 'Page' || op !== 'create').map(op =>
         <button key={op} disabled={op === 'delete' && !removable} popoverTarget={menu} popoverTargetAction="hide"
           onClick={() => send(op + kind)}>{t('deck.' + (op === 'delete' ? 'remove' : op))}</button>)}
     </div>
@@ -69,6 +75,7 @@ function Preview({deck}: {deck: Deck}) {
       style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined, "--size":tile.iconSize / 100} as React.CSSProperties}
       aria-label={tile.name} title={tile.name + '\n' + t('editor.move')}
       onClick={() => send('select', undefined, tile.index)}
+      onDoubleClick={() => deck.folderSlots.includes(tile.index) && send('open', deck.pageId, tile.index)}
       onPointerDown={e => tile.hasContent && beginDrag(e, tile.index)}
       onContextMenu={e => {
         e.preventDefault()
@@ -96,6 +103,7 @@ function Preview({deck}: {deck: Deck}) {
       }}>
       {tile.image ? <img alt="" src={'data:image/png;base64,' + tile.image} /> :
         tile.hasContent ? <Icon name={tile.symbol} color={tile.iconColor}/> : <span className="empty">+</span>}
+      {deck.folderSlots.includes(tile.index) && <small className="folder-mark" title={t('nav.openFolder')}><Icon name="FolderOpen"/></small>}
       {tile.label && <span>{tile.label}</span>}
     </button>)}
     <div ref={menu} className="tile-menu" popover="auto">
@@ -108,7 +116,7 @@ function Preview({deck}: {deck: Deck}) {
   </div>
 }
 
-function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
+function Inspector({d, icons, connected, open}: {d: Deck; icons: Choice[]; connected: boolean; open: () => void}) {
   const field = { value: d.argument, maxLength: 2048, placeholder: d.argumentHint,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => edit('argument', e.target.value) }
   return <section className="inspector">
@@ -124,7 +132,7 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
       <input type="color" value={d.color} title={t('deck.color')} aria-label={t('deck.color')}
         onChange={e => edit('color', e.target.value)} />
     </div>
-    {d.discordChannel && <button onClick={() => send('discordChannel')}>
+    {d.discordChannel && connected && <button onClick={() => send('discordChannel')}>
       <Icon name="Chat"/>{t(d.argument ? 'discord.changeChannel' : 'discord.chooseChannel')}
     </button>}
     {d.hasObsOptions && <button onClick={() => send('obs')}>{t('obs.configure')}</button>}
@@ -135,7 +143,7 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
           {d.navigationTargets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
-      {d.canOpenFolder && <button onClick={() => send('open')}>{t('nav.openFolder')}</button>}
+      {d.canOpenFolder && <button onClick={open}>{t('nav.openFolder')}</button>}
     </div>}
     {d.hasArgument && <div className="row bottom">
       <label>{d.argumentHint}{d.multiline ? <textarea {...field} rows={3}/> : <input {...field}/>}</label>
@@ -146,14 +154,32 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
   </section>
 }
 
-export function Workspace({deck: d, actions, icons}: {deck: Deck; actions: Action[]; icons: Choice[]}) {
+export function Workspace({deck: d, actions, icons, status}: {status: Status; deck: Deck; actions: Action[]; icons: Choice[]}) {
+  const parent = d.pages.find(p => p.id === d.parentId)
+  const busy = status.discordBusy
+  const connected = !!status.discord.account
   return <main className="workspace">
     <div className="canvas">
       <div className="sheet">
         <div className="row">
           <Collection kind="Profile" items={d.profiles} selected={d.profileId} removable={d.profiles.length > 1}/>
-          <Collection kind="Page" items={d.pages} selected={d.pageId} removable={d.canDeletePage}/>
+          <Collection folders={d.folderIds} kind="Page" items={d.pages} selected={d.pageId} removable={d.canDeletePage}/>
         </div>
+        {d.folderIds.includes(d.pageId) && parent && <div className="row path">
+          <button title={t('nav.back')} onClick={() => send('page', parent.id)}>
+            <Icon name="ArrowLeft"/>{parent.name}
+          </button>
+          <Icon name="FolderOpen"/><span>{d.pages.find(p => p.id === d.pageId)?.name}</span>
+        </div>}
+        {d.needsDiscord && !connected && <div className="row discord-prompt" role="status">
+          <Icon name="Discord"/>
+          <span>{busy ? t('discord.wait') : t('discord.required')}
+            {!busy && status.discord.message && <p>{status.discord.message}</p>}
+          </span>
+          <button className={busy ? '' : 'primary'} onClick={() => send(busy ? 'discordCancel' : 'discordConnect')}>
+            {t(busy ? 'app.cancel' : 'discord.connect')}
+          </button>
+        </div>}
         <Preview key={d.pageId + d.selectedScreen} deck={d}/>
         <div className="row controls">
           <button onClick={() => send('resize')}><Icon name="Grid"/>{d.tileCountLabel}</button>
@@ -163,7 +189,7 @@ export function Workspace({deck: d, actions, icons}: {deck: Deck; actions: Actio
             </select>
           </label>}
         </div>
-        <Inspector d={d} icons={icons}/>
+        <Inspector connected={connected} open={() => send('open', d.pageId, d.index)} d={d} icons={icons}/>
       </div>
     </div>
     <Library actions={actions} index={d.index}/>

@@ -57,7 +57,7 @@ function App() {
     </nav>
     {error && <div role="alert">{error}</div>}
     {deck && status.hasUpdate && <div className="notice"><Updates status={status}/></div>}
-    {deck && <Workspace deck={deck} actions={actions} icons={icons}/>}
+    {deck && <Workspace key={deck.profileId} status={status} deck={deck} actions={actions} icons={icons}/>}
     {pair && <Devices pair={pair}/>}
     {prefs && <Settings prefs={prefs} status={status} defaultAccent={defaultAccent}/>}
   </div>

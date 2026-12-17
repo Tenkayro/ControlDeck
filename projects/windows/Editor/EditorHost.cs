@@ -151,9 +151,9 @@ public sealed partial class ShellWindow
             else if (command == "install" && updates.InstallCommand.CanExecute(null))
                 _ = updates.InstallCommand.ExecuteAsync(null);
             else if (devices is { } d) await DeviceCommand(d, command, request);
-            else if (settings != null && command is "discordConnect" or "discordDisconnect")
+            else if (command == "discordConnect" || (settings != null && command == "discordDisconnect"))
                 _ = LinkDiscord(command == "discordConnect");
-            else if (settings != null && command == "discordCancel") discordLink?.Cancel();
+            else if (command == "discordCancel") discordLink?.Cancel();
             else if (settings is { } s) SettingsCommand(s, command, request);
             else if (command == "discordChannel") await ChooseDiscordChannel();
             else await Model.Handle(command, request, server);

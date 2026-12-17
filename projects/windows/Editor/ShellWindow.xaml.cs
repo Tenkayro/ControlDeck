@@ -45,6 +45,14 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
     internal void ApplyTheme(Preferences preferences)
     {
         Root.RequestedTheme = preferences.Light ? ElementTheme.Light : ElementTheme.Dark;
+        var bar = AppWindow.TitleBar;
+        var background = preferences.Light ? Microsoft.UI.Colors.White : Windows.UI.Color.FromArgb(255, 17, 17, 17);
+        Header.Background = new SolidColorBrush(background);
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        bar.ButtonForegroundColor = preferences.Light ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White;
+        bar.ButtonHoverBackgroundColor = preferences.Light ? Windows.UI.Color.FromArgb(255, 238, 238, 238)
+            : Windows.UI.Color.FromArgb(255, 37, 37, 37);
+        bar.ButtonHoverForegroundColor = bar.ButtonForegroundColor;
         var accent = ThemeColors.ReadableAccent(preferences.Accent, preferences.Light);
         ((SolidColorBrush)Application.Current.Resources["DeckAccent"]).Color = accent;
     }

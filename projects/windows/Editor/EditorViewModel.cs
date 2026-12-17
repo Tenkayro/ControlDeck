@@ -141,6 +141,8 @@ public sealed partial class EditorViewModel : ObservableObject
         loading = false;
     }
 
+    private readonly Stack<string> folderHistory = new();
+
     private void Navigate(string? profileId = null, string? pageId = null)
     {
         loading = true;
@@ -148,6 +150,15 @@ public sealed partial class EditorViewModel : ObservableObject
         var previousPage = page?.Id;
         profile = Array.Find(all, item => item.Id == profileId) ?? all[0];
         page = Array.Find(profile.Pages, item => item.Id == pageId) ?? profile.Pages.First(item => !item.IsFolder);
+        if (!page.IsFolder) folderHistory.Clear();
+        else if (previousPage != page.Id && previousPage != null)
+        {
+            if (folderHistory.Contains(page.Id))
+            {
+                while (folderHistory.Pop() != page.Id) { }
+            }
+            else if (profile.Pages.Any(p => p.Id == previousPage)) folderHistory.Push(previousPage);
+        }
         index = previousPage == page.Id ? Math.Min(index, page.Keys.Length - 1) : 0;
         Profiles = all.Select(item => new DeckChoice(item.Id, item.DisplayName)).ToArray();
         Pages = profile.Pages.Select(item => new DeckChoice(item.Id,

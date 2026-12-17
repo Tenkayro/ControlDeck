@@ -9,6 +9,12 @@ public sealed partial class EditorViewModel
 {
     internal object Snapshot() => new
     {
+        needsDiscord = page.Keys.Any(k => k.Action is "discord.mute" or "discord.deafen" or
+            "discord.voiceChannel" or "discord.textChannel" or "discord.voiceMode" or "discord.leave"),
+        parentId = folderHistory.FirstOrDefault(id => profile.Pages.Any(p => p.Id == id))
+            ?? profile.Pages.First(p => !p.IsFolder).Id,
+        folderIds = profile.Pages.Where(p => p.IsFolder).Select(p => p.Id),
+        folderSlots = Tiles.Where(t => page.Keys[t.Index].Action == NavigationActions.Folder).Select(t => t.Index),
         discordChannel = page.Keys[index].Action is "discord.textChannel" or "discord.voiceChannel",
         Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,
         TileCountLabel, Tiles, index, KeyTitle, Label, icon = SelectedIcon?.Id ?? (SelectedIcon == null ? "custom" : ""),
@@ -78,7 +84,11 @@ public sealed partial class EditorViewModel
             case "import": await ImportImage(); break;
             case "file" when CanBrowseFile: await BrowseFile(); break;
             case "folder" when CanBrowseFolder: await BrowseFolder(); break;
-            case "open" when CanOpenFolder: OpenFolder(); break;
+            case "open" when Value() == page.Id:
+                var slot = Slot("slot");
+                SelectKey(slot);
+                if (index == slot && CanOpenFolder) OpenFolder();
+                break;
             case "obs" when HasObsOptions: await ConfigureObs(); break;
             default: throw new InvalidDataException();
         }

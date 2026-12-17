@@ -187,3 +187,28 @@ button.primary:disabled { background: var(--control); border-color: var(--line);
 #icons .row button { width: auto }
 #icons .row { border-top: 1px solid var(--line); padding-top: 10px }
 #icons input[type=range] { width: 100%; min-height: 18px; padding: 0 }
+
+select, option, optgroup { background: var(--field); color: var(--text) }
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select }
+  select { align-items: center; gap: 8px; overflow: hidden; white-space: nowrap }
+  select::picker-icon { color: var(--muted); font-size: 11px }
+  select:open::picker-icon { rotate: 180deg }
+  select::picker(select) {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px; margin-block: 4px; max-height: 45vh;
+    box-shadow: 0 8px 24px #0003; font: inherit;
+  }
+  optgroup, option { background: transparent }
+  optgroup { color: var(--muted); font-size: 12px }
+  option { font-size: 13px; padding: 7px 10px; border-radius: 5px; cursor: pointer }
+  option:hover, option:focus-visible { background: var(--hover) }
+  option:checked { color: var(--accent); background: color-mix(in srgb,var(--accent) 10%,transparent) }
+}
+.discord-prompt, .path { margin-top: 12px; font-size: 13px }
+.discord-prompt { padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
+.discord-prompt > i, .path > i { color: var(--accent) }
+.path button { max-width: 48%; white-space: normal; overflow-wrap: anywhere }
+.folder-mark { position: absolute; top: 6px; right: 7px; opacity: .8 }
+.tile .folder-mark i { font-size: 13px }
+.path + .preview, .discord-prompt + .preview { margin-top: 12px }
