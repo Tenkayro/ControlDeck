@@ -1,0 +1,53 @@
+using System.Text.Json;
+using ControlDeck.Deck;
+
+namespace ControlDeck.Editor;
+
+public sealed partial class EditorViewModel
+{
+    internal object Snapshot() => new
+    {
+        Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,
+        TileCountLabel, Tiles, index, KeyTitle, Label, icon = SelectedIcon?.Id ?? (SelectedIcon == null ? "custom" : ""),
+        color = ThemeColors.Hex(KeyColor), Argument, ArgumentHint, HasArgument, Multiline, HasObsOptions,
+        CanBrowseFile, CanBrowseFolder, CanClear, CanApply, CanOpenFolder, NavigationTargets, HasNavigationTarget,
+        NavigationTargetLabel, EditStatus, canDeletePage = page.IsFolder || profile.Pages.Count(p => !p.IsFolder) > 1
+    };
+
+    internal async Task Handle(string? command, JsonElement request)
+    {
+        string Value() => request.GetProperty("value").GetString() ?? throw new InvalidDataException();
+        int Slot(string field) => Tiles.First(tile => tile.Index == request.GetProperty(field).GetInt32()).Index;
+        switch (command)
+        {
+            case "select": SelectKey(Slot("slot")); break;
+            case "move": Move(Slot("from"), Slot("slot")); break;
+            case "assign": await Assign(Slot("slot"), ActionCatalog.Find(Value()) ?? throw new InvalidDataException()); break;
+            case "profile": SelectedProfile = Profiles.First(p => p.Id == Value()); break;
+            case "page": SelectedPage = Pages.First(p => p.Id == Value()); break;
+            case "screen" when request.GetProperty("value").GetInt32() is var screen && Screens.Contains(screen + 1):
+                SelectedScreen = screen;
+                break;
+            case "label" when Value().Length <= 40: Label = Value(); break;
+            case "argument" when HasArgument && Value().Length <= 2048: Argument = Value(); break;
+            case "target" when HasNavigationTarget: SelectedNavigationTarget = NavigationTargets.First(t => t.Id == Value()); break;
+            case "color" when ThemeColors.TryHex(Value(), out var color): KeyColor = color; break;
+            case "icon": SelectedIcon = Icons.First(i => (i.Id ?? "") == Value()); break;
+            case "createProfile": await CreateProfile(); break;
+            case "renameProfile": await RenameProfile(); break;
+            case "deleteProfile": await DeleteProfile(); break;
+            case "createPage": await CreatePage(); break;
+            case "renamePage": await RenamePage(); break;
+            case "deletePage": await DeletePage(); break;
+            case "resize": await ResizePage(); break;
+            case "apply": Apply(); break;
+            case "clear": Clear(); break;
+            case "import": await ImportImage(); break;
+            case "file" when CanBrowseFile: await BrowseFile(); break;
+            case "folder" when CanBrowseFolder: await BrowseFolder(); break;
+            case "open" when CanOpenFolder: OpenFolder(); break;
+            case "obs" when HasObsOptions: await ConfigureObs(); break;
+            default: throw new InvalidDataException();
+        }
+    }
+}

@@ -7,6 +7,10 @@ ControlDeck turns your Android phone into a button panel for your Windows PC. Ke
 
 The downloads will appear on the releases page once the first public version is out. Look for **ControlDeck-Setup.exe** for Windows 10 (version 2004 or later) or Windows 11 on a 64-bit PC, and **ControlDeck.apk** for Android 7 or later.
 
+## Windows editor
+
+The C# host loads React locally in the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Run `bun install` once, then `bun dev:windows` or `bun build:windows`. Both build the editor automatically. Use `bun run build:editor` to check and bundle just the frontend.
+
 ## Set it up
 
 1. Install ControlDeck on your PC and phone, then connect both to the same local network.

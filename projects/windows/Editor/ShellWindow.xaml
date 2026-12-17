@@ -8,33 +8,10 @@
     <TitleBar x:Name="Header" Title="{loc:Text Key=app.name}">
       <TitleBar.IconSource><icons:SymbolIconSource Symbol="Grid" /></TitleBar.IconSource>
     </TitleBar>
-    <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
-                    IsPaneToggleButtonVisible="False" PaneDisplayMode="LeftCompact" IsPaneOpen="False"
-                    CompactPaneLength="48" SelectionChanged="Navigate">
-      <NavigationView.MenuItems>
-        <NavigationViewItem x:Name="DeckTab" Content="{loc:Text Key=nav.deck}">
-          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="Grid" /></NavigationViewItem.Icon>
-        </NavigationViewItem>
-        <NavigationViewItem x:Name="DevicesTab" Content="{loc:Text Key=devices.title}">
-          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="PhoneLaptop" /></NavigationViewItem.Icon>
-        </NavigationViewItem>
-      </NavigationView.MenuItems>
-      <NavigationView.FooterMenuItems>
-        <NavigationViewItem x:Name="SettingsTab" Content="{loc:Text Key=app.settings}">
-          <NavigationViewItem.Icon><icons:SymbolIcon Symbol="Settings" /></NavigationViewItem.Icon>
-        </NavigationViewItem>
-      </NavigationView.FooterMenuItems>
-      <Grid RowDefinitions="Auto,*">
-        <InfoBar x:Name="UpdateNotice" Margin="20,0,24,0" IsClosable="False"
-                 IsOpen="{Binding HasUpdate, Mode=OneWay}" Title="{loc:Text Key=update.notice}"
-                 Message="{Binding Status}">
-          <InfoBar.ActionButton>
-            <Button Content="{loc:Text Key=update.install}" Command="{Binding InstallCommand}"
-                    Style="{StaticResource AccentButtonStyle}" />
-          </InfoBar.ActionButton>
-        </InfoBar>
-        <ContentControl x:Name="ViewHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-      </Grid>
-    </NavigationView>
+    <Grid Grid.Row="1">
+      <TextBlock x:Name="Failure" Text="{loc:Text Key=editor.failed}" HorizontalAlignment="Center"
+                 VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
+      <ContentControl x:Name="ViewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Grid>
   </Grid>
 </Window>

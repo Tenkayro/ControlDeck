@@ -1,4 +1,7 @@
 {
+  "editor.failed": "Could not load the editor. Check the Microsoft Edge WebView2 Runtime and reopen the window.",
+  "editor.commandFailed": "Could not complete the editor command.",
+  "editor.move": "Use Alt + arrow keys to move a key",
   "app.name": "ControlDeck",
   "app.startupFailed": "ControlDeck could not start.",
   "app.settings": "Settings",

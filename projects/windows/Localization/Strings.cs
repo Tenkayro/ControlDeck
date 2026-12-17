@@ -7,6 +7,7 @@ public static class Strings
 {
     private static readonly Dictionary<string, string> Values = Load();
 
+    internal static IReadOnlyDictionary<string, string> All => Values;
     public static string Get(string key) => Values.GetValueOrDefault(key, key);
     public static string Format(string key, params object?[] values) =>
         string.Format(CultureInfo.CurrentUICulture, Get(key), values);

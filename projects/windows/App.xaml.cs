@@ -54,6 +54,7 @@ public sealed partial class App : Application
                 if (exiting) return;
                 e.Cancel = true;
                 window.AppWindow.Hide();
+                window.ReleaseEditor();
             };
 
             var open = new RelayCommand(ShowWindow);
@@ -106,6 +107,7 @@ public sealed partial class App : Application
             { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         window.Activate();
+        window.OpenEditor();
     }
 
     private void InstallUpdate(string path)

@@ -6,7 +6,6 @@ using ControlDeck.Updates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Data;
 using Windows.Graphics;
 
 namespace ControlDeck.Editor;
@@ -16,7 +15,7 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
     private readonly LocalStore store;
     private readonly DeckServer server;
     private readonly ReleaseUpdates updates;
-    private readonly EditorView editor;
+
     internal EditorViewModel Model { get; }
 
     internal ShellWindow(LocalStore store, DeckServer server, ReleaseUpdates updates)
@@ -25,24 +24,20 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         this.server = server;
         this.updates = updates;
         Model = new EditorViewModel(store, this);
-        editor = new EditorView { DataContext = Model };
         InitializeComponent();
-        UpdateNotice.DataContext = updates;
         Title = Strings.Get("app.name");
-        Root.Resources["NavigationViewSelectionIndicatorForeground"] = Application.Current.Resources["DeckAccent"];
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Header);
         AppWindow.Resize(new SizeInt32(1110, 770));
         var icon = Path.Combine(AppContext.BaseDirectory, "ControlDeck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
-        Nav.SelectedItem = DeckTab;
-        ViewHost.Content = editor;
-        DevicesTab.IsEnabled = false;
-        Model.PropertyChanged += (_, e) =>
+        updates.PropertyChanged += (_, _) => SendStatus();
+        Model.PropertyChanged += (_, args) =>
         {
-            if (e.PropertyName == nameof(Model.ServerReady)) DevicesTab.IsEnabled = Model.ServerReady;
+            if (args.PropertyName == nameof(Model.ServerStatus)) SendStatus();
         };
+        Closed += (_, _) => ReleaseEditor();
     }
 
     internal void ApplyTheme(Preferences preferences)
@@ -50,16 +45,6 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         Root.RequestedTheme = preferences.Light ? ElementTheme.Light : ElementTheme.Dark;
         var accent = ThemeColors.ReadableAccent(preferences.Accent, preferences.Light);
         ((SolidColorBrush)Application.Current.Resources["DeckAccent"]).Color = accent;
-    }
-
-    private void Navigate(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        UpdateNotice.Visibility = ReferenceEquals(args.SelectedItem, DeckTab) ? Visibility.Visible : Visibility.Collapsed;
-        if (ReferenceEquals(args.SelectedItem, DevicesTab))
-            ViewHost.Content = new DevicesView(store, server, ConfirmRevoke);
-        else if (ReferenceEquals(args.SelectedItem, SettingsTab))
-            ViewHost.Content = new SettingsView(store, ApplyTheme, updates);
-        else ViewHost.Content = editor;
     }
 
     async Task<string?> IEditorDialogs.Name(string title, string initial)
@@ -169,18 +154,6 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         PrimaryButtonText = action, CloseButtonText = Strings.Get("app.cancel"), DefaultButton = ContentDialogButton.Primary
     };
 
-    Task IEditorDialogs.Settings()
-    {
-        Nav.SelectedItem = SettingsTab;
-        return Task.CompletedTask;
-    }
-
-    Task IEditorDialogs.Devices()
-    {
-        Nav.SelectedItem = DevicesTab;
-        return Task.CompletedTask;
-    }
-
     async Task<string?> IEditorDialogs.PickImage() =>
         await PickFile([".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico", ".webp"]);
 
@@ -203,13 +176,4 @@ public sealed partial class ShellWindow : Window, IEditorDialogs
         foreach (var extension in extensions) picker.FileTypeFilter.Add(extension);
         return (await picker.PickSingleFileAsync())?.Path;
     }
-}
-
-public sealed class VisibleConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language) =>
-        value is true ? Visibility.Visible : Visibility.Collapsed;
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-        value is Visibility.Visible;
 }

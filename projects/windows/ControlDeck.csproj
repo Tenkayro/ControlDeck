@@ -28,4 +28,12 @@
     <PackageReference Include="obs-websocket-dotnet" Version="5.7.0" />
     <PackageReference Include="QRCoder" Version="1.8.1" />
   </ItemGroup>
+  <Target Name="BuildEditor" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec WorkingDirectory="../.." Command="bun run build:editor" />
+    <ItemGroup>
+      <_EditorAsset Include="../editor/dist/**/*" />
+      <Content Include="@(_EditorAsset)" Link="EditorWeb/%(_EditorAsset.RecursiveDir)%(_EditorAsset.Filename)%(_EditorAsset.Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

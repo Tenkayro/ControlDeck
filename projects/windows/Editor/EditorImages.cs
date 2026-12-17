@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using ControlDeck.Localization;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -8,20 +6,6 @@ namespace ControlDeck.Editor;
 
 internal static class EditorImages
 {
-    public static BitmapImage? Read(string? encoded)
-    {
-        if (encoded is null) return null;
-        try
-        {
-            using var stream = new MemoryStream(Convert.FromBase64String(encoded));
-            using var source = stream.AsRandomAccessStream();
-            var image = new BitmapImage();
-            image.SetSource(source);
-            return image;
-        }
-        catch (Exception error) { Debug.WriteLine(error); return null; }
-    }
-
     public static async Task<string> Import(string path)
     {
         using var stream = File.OpenRead(path);

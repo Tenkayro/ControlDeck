@@ -68,9 +68,24 @@ begin
   Result := Result and ((ResultCode = 0) or (ResultCode = 3010));
 end;
 
+function HasWebView2: Boolean;
+var
+  Version: String;
+  Key: String;
+begin
+  Key := 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  Result := (RegQueryStringValue(HKLM32, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+            (RegQueryStringValue(HKCU, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  if not HasWebView2 then
+  begin
+    Result := 'Install Microsoft Edge WebView2 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ and retry.';
+    Exit;
+  end;
   try
     if not HasRuntime('(Get-ChildItem (Join-Path $env:ProgramW6432 ''dotnet\shared\Microsoft.AspNetCore.App'') -Name -ErrorAction SilentlyContinue | Where-Object { $_ -match ''^10\.0\.\d+$'' -and [version]$_ -ge [version]''10.0.16'' })') then
       if not InstallRuntime('https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-win-x64.exe',

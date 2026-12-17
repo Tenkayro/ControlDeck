@@ -1,36 +1,17 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
-using Microsoft.UI;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Windows.UI;
-using Microsoft.UI.Xaml.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using ControlDeck.Deck;
 using ControlDeck.Integrations.Obs;
 using ControlDeck.Localization;
 using ControlDeck.Networking;
-using FluentIcons.Common;
 
 namespace ControlDeck.Editor;
 
 public sealed record DeckChoice(string Id, string Name);
-public sealed record IconChoice(string? Id, Symbol Symbol, string Name);
-public sealed record ActionItem(ActionDefinition Definition, Symbol Symbol, IRelayCommand Assign)
-{
-    public string Name => Definition.Name;
-}
-public sealed record ActionGroup(string Name, Symbol Symbol, ActionItem[] Items, bool Expanded);
-public sealed record TileViewModel(int Index, string PageId, string Label, string Name, Symbol Symbol, BitmapImage? Image,
-    Brush? Background, Brush? Foreground, bool Selected, bool HasContent, IRelayCommand Select,
-    IRelayCommand Left, IRelayCommand Right, IRelayCommand Up, IRelayCommand Down)
-{
-    public bool HasImage => Image is not null;
-    public Visibility ShowSymbol => HasContent && !HasImage ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ShowImage => HasImage ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ShowSelection => Selected ? Visibility.Visible : Visibility.Collapsed;
-}
+public sealed record IconChoice(string? Id, string Name);
+public sealed record TileViewModel(int Index, string Label, string Name, string? Symbol, string? Image,
+    string? Background, string? Foreground, bool Selected, bool HasContent);
 
 internal interface IEditorDialogs
 {
@@ -40,8 +21,6 @@ internal interface IEditorDialogs
     Task<string?> PickImage();
     Task<string?> PickPath(bool folder, bool executable);
     Task<string?> ConfigureObs(string action, string argument);
-    Task Settings();
-    Task Devices();
 }
 
 public sealed partial class EditorViewModel : ObservableObject
@@ -60,13 +39,10 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial DeckChoice[] Pages { get; set; }
     [ObservableProperty] public partial DeckChoice? SelectedProfile { get; set; }
     [ObservableProperty] public partial DeckChoice? SelectedPage { get; set; }
-    [ObservableProperty] public partial ObservableCollection<TileViewModel> Tiles { get; set; }
+    [ObservableProperty] public partial TileViewModel[] Tiles { get; set; }
     [ObservableProperty] public partial string TileCountLabel { get; set; } = "";
     [ObservableProperty] public partial int[] Screens { get; set; } = [];
     [ObservableProperty] public partial int SelectedScreen { get; set; } = -1;
-    [ObservableProperty] public partial bool HasMultipleScreens { get; set; }
-    [ObservableProperty] public partial ActionGroup[] Groups { get; set; }
-    [ObservableProperty] public partial string Search { get; set; }
     [ObservableProperty] public partial string KeyTitle { get; set; }
     [ObservableProperty] public partial string Label { get; set; }
     [ObservableProperty] public partial IconChoice? SelectedIcon { get; set; }
@@ -85,15 +61,14 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] public partial bool CanBrowseFolder { get; set; }
     [ObservableProperty] public partial bool CanClear { get; set; }
     [ObservableProperty] public partial bool CanApply { get; set; }
-    [ObservableProperty] public partial bool HasNoActions { get; set; }
     [ObservableProperty] public partial string EditStatus { get; set; }
     [ObservableProperty] public partial bool ServerReady { get; set; }
     [ObservableProperty] public partial string ServerStatus { get; set; }
 
     public IReadOnlyList<IconChoice> Icons { get; } =
     [
-        new(null, Symbol.ArrowClockwise, Strings.Get("deck.iconAutomatic")),
-        .. ActionCatalog.Symbols.Select(id => new IconChoice(id, ParseSymbol(id), IconName(id)))
+        new(null, Strings.Get("deck.iconAutomatic")),
+        .. ActionCatalog.Symbols.Select(id => new IconChoice(id, Strings.Get("icon." + id)))
     ];
 
     internal EditorViewModel(LocalStore store, IEditorDialogs dialogs)
@@ -101,8 +76,6 @@ public sealed partial class EditorViewModel : ObservableObject
         Profiles = [];
         Pages = [];
         Tiles = [];
-        Groups = [];
-        Search = "";
         KeyTitle = "";
         Label = "";
         KeyColor = ThemeColors.KeyColor(null);
@@ -112,11 +85,9 @@ public sealed partial class EditorViewModel : ObservableObject
         ServerStatus = Strings.Get("devices.serverStarting");
         this.store = store;
         this.dialogs = dialogs;
-        BuildLibrary();
         Navigate();
     }
 
-    partial void OnSearchChanged(string value) => BuildLibrary();
     partial void OnLabelChanged(string value) => MarkDirty();
     partial void OnKeyColorChanged(Color value) => MarkDirty();
     partial void OnArgumentChanged(string value) => MarkDirty(preview: false);
@@ -133,7 +104,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (loading) return;
         draftImage = null;
         unmatchedIcon = null;
-        MarkDirty(imageChanged: true);
+        MarkDirty();
     }
 
     partial void OnSelectedProfileChanged(DeckChoice? oldValue, DeckChoice? newValue)
@@ -194,7 +165,6 @@ public sealed partial class EditorViewModel : ObservableObject
             SelectedScreen = -1;
             Screens = Enumerable.Range(1, page.ScreenCount).ToArray();
         });
-        HasMultipleScreens = page.ScreenCount > 1;
         TileCountLabel = Strings.Format("deck.tileCountValue", page.Keys.Length);
     }
 
@@ -203,28 +173,22 @@ public sealed partial class EditorViewModel : ObservableObject
         var screen = index / DeckPage.TilesPerScreen;
         RestoreSelection(() => SelectedScreen = screen);
         var start = screen * DeckPage.TilesPerScreen;
-        Tiles = new(page.Keys.Skip(start).Take(DeckPage.TilesPerScreen)
-            .Select((key, position) => CreateTile(start + position, key, EditorImages.Read(key.Image))));
+        Tiles = page.Keys.Skip(start).Take(DeckPage.TilesPerScreen)
+            .Select((key, position) => CreateTile(start + position, key)).ToArray();
     }
 
-    private TileViewModel CreateTile(int slot, DeckKey key, BitmapImage? image)
+    private TileViewModel CreateTile(int slot, DeckKey key)
     {
         var title = ActionCatalog.Label(key, key.Action == NavigationActions.Folder
             ? NavigationActions.FindFolder(profile, key.Argument)?.DisplayName : null);
         var custom = key != new DeckKey();
         var color = ThemeColors.KeyColor(key.Color);
         var hasColor = color != ThemeColors.KeyColor(null);
-        return new(slot, page.Id, title, Strings.Format("deck.keyDescription", slot + 1,
-            title.Length == 0 ? Strings.Get("deck.empty") : title), ParseSymbol(ActionCatalog.IconId(key)), image,
-            hasColor ? new SolidColorBrush(color) : null,
-            hasColor ? new SolidColorBrush(ThemeColors.UseDarkForeground(color) ? Colors.Black : Colors.White) : null,
-            slot == index, custom, new RelayCommand(() => SelectKey(slot)),
-            MoveCommand(slot, slot % DeckPage.Columns > 0 ? slot - 1 : -1),
-            MoveCommand(slot, slot % DeckPage.Columns < DeckPage.Columns - 1 ? slot + 1 : -1),
-            MoveCommand(slot, slot - DeckPage.Columns), MoveCommand(slot, slot + DeckPage.Columns));
+        return new(slot, title, Strings.Format("deck.keyDescription", slot + 1,
+            title.Length == 0 ? Strings.Get("deck.empty") : title), ActionCatalog.IconId(key), key.Image,
+            hasColor ? ThemeColors.Hex(color) : null,
+            hasColor ? ThemeColors.UseDarkForeground(color) ? "black" : "white" : null, slot == index, custom);
     }
-
-    private IRelayCommand MoveCommand(int from, int to) => new RelayCommand(() => Move(from, to), () => IsTile(to));
 
     private bool IsTile(int slot) => slot >= 0 && slot < page.Keys.Length;
 
@@ -274,17 +238,16 @@ public sealed partial class EditorViewModel : ObservableObject
         loading = false;
     }
 
-    private void MarkDirty(bool preview = true, bool imageChanged = false)
+    private void MarkDirty(bool preview = true)
     {
         if (loading) return;
         CanApply = dirty = true;
         if (!preview) return;
         var position = index % DeckPage.TilesPerScreen;
-        var image = imageChanged ? EditorImages.Read(draftImage) : Tiles[position].Image;
-        Tiles[position] = CreateTile(index, DraftKey(), image);
+        Tiles[position] = CreateTile(index, DraftKey());
     }
 
-    private void SelectKey(int slot)
+    internal void SelectKey(int slot)
     {
         if (!IsTile(slot) || index == slot || !SaveDraft()) return;
         index = slot;
@@ -292,13 +255,11 @@ public sealed partial class EditorViewModel : ObservableObject
         LoadDraft();
     }
 
-    [RelayCommand]
     private void Apply()
     {
         if (SaveDraft()) LoadDraft();
     }
 
-    [RelayCommand]
     private async Task ConfigureObs()
     {
         var action = page.Keys[index].Action;
@@ -307,13 +268,11 @@ public sealed partial class EditorViewModel : ObservableObject
         Apply();
     }
 
-    [RelayCommand]
     private void Clear()
     {
         if (UpdateKeys(keys => keys[index] = new DeckKey())) LoadDraft();
     }
 
-    [RelayCommand]
     private async Task ImportImage()
     {
         try
@@ -322,7 +281,7 @@ public sealed partial class EditorViewModel : ObservableObject
             draftImage = await EditorImages.Import(path);
             RestoreSelection(() => SelectedIcon = null);
             unmatchedIcon = null;
-            MarkDirty(imageChanged: true);
+            MarkDirty();
         }
         catch (Exception error)
         {
@@ -331,22 +290,15 @@ public sealed partial class EditorViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
     private async Task BrowseFile()
     {
         if (await dialogs.PickPath(false, !CanBrowseFolder) is { } path) Argument = path;
     }
 
-    [RelayCommand]
     private async Task BrowseFolder()
     {
         if (await dialogs.PickPath(true, false) is { } path) Argument = path;
     }
-
-    [RelayCommand]
-    private Task OpenSettings() => dialogs.Settings();
-    [RelayCommand]
-    private Task OpenDevices() => dialogs.Devices();
 
     private bool SaveDraft()
     {
@@ -364,7 +316,6 @@ public sealed partial class EditorViewModel : ObservableObject
         Argument = Argument.Trim(), Image = draftImage, Color = $"#{KeyColor.R:X2}{KeyColor.G:X2}{KeyColor.B:X2}"
     };
 
-    [RelayCommand]
     private void OpenFolder()
     {
         if (NavigationActions.FindFolder(profile, Argument) is { } folder && SaveDraft())
@@ -429,7 +380,6 @@ public sealed partial class EditorViewModel : ObservableObject
         return true;
     }
 
-    [RelayCommand]
     private async Task ResizePage()
     {
         if (!SaveDraft()) return;
@@ -468,32 +418,12 @@ public sealed partial class EditorViewModel : ObservableObject
         }
     }
 
-    private void BuildLibrary()
-    {
-        var filter = Search.Trim();
-        Groups = ActionCatalog.Items
-            .Where(item => item.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) ||
-                Strings.Get($"categories.{item.Category}").Contains(filter, StringComparison.CurrentCultureIgnoreCase))
-            .GroupBy(item => item.Category)
-            .Select(group => new ActionGroup(Strings.Get($"categories.{group.Key}"), group.Key switch
-            {
-                "obs" => Symbol.Video,
-                "discord" => Symbol.Chat,
-                "audio" => Symbol.Speaker2,
-                "navigation" => Symbol.FolderOpen,
-                _ => Symbol.Window
-            }, group.Select(item => new ActionItem(item, ParseSymbol(item.Icon), new AsyncRelayCommand(() => Assign(index, item)))).ToArray(),
-                filter.Length > 0 || group.Key == "obs"))
-            .ToArray();
-        HasNoActions = Groups.Length == 0;
-    }
-
-    [RelayCommand] private Task CreateProfile() => EditCollection(true, "new");
-    [RelayCommand] private Task RenameProfile() => EditCollection(true, "rename");
-    [RelayCommand] private Task DeleteProfile() => EditCollection(true, "delete");
-    [RelayCommand] private Task CreatePage() => EditCollection(false, "new");
-    [RelayCommand] private Task RenamePage() => EditCollection(false, "rename");
-    [RelayCommand] private Task DeletePage() => EditCollection(false, "delete");
+    private Task CreateProfile() => EditCollection(true, "new");
+    private Task RenameProfile() => EditCollection(true, "rename");
+    private Task DeleteProfile() => EditCollection(true, "delete");
+    private Task CreatePage() => EditCollection(false, "new");
+    private Task RenamePage() => EditCollection(false, "rename");
+    private Task DeletePage() => EditCollection(false, "delete");
 
     private async Task EditCollection(bool isProfile, string operation)
     {
@@ -540,7 +470,4 @@ public sealed partial class EditorViewModel : ObservableObject
                 Navigate(profile.Id, updated.Id);
         }
     }
-
-    private static Symbol ParseSymbol(string? value) => Enum.TryParse<Symbol>(value, out var symbol) ? symbol : Symbol.Grid;
-    private static string IconName(string id) => Strings.Get("icon." + id);
 }

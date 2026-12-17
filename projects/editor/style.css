@@ -1,0 +1,105 @@
+@font-face {
+  font-family: Fluent;
+  src: url('../android/app/src/main/res/font/fluent_regular.ttf') format('truetype');
+}
+* { box-sizing: border-box }
+body { margin: 0; background: #17191c; font: 14px/1.45 'Segoe UI Variable', 'Segoe UI', sans-serif }
+.app {
+  color-scheme: dark;
+  --bg: #181a1d; --panel: #202226; --control: #2b2e33; --line: #383b41;
+  --text: #f2f3f5; --muted: #b0b6bf; --tile: #25282d; --hover: #34383e;
+  background: var(--bg); color: var(--text);
+  height: 100dvh; display: flex; flex-direction: column; min-width: 420px;
+  accent-color: var(--accent); scrollbar-color: var(--line) transparent; scrollbar-width: thin;
+}
+.light {
+  color-scheme: light;
+  --bg: #f2f4f6; --panel: #fafbfc; --control: white; --line: #d3d8df;
+  --text: #16191d; --muted: #555e68; --tile: #fff; --hover: #e6eaef;
+}
+h1, h2, p { margin: 0 }
+h1 { font-size: 24px; font-weight: 600 }
+h2 { font-size: 15px; font-weight: 600 }
+p, label, nav span { color: var(--muted); font-size: 13px }
+i { font: 18px/1 Fluent; flex: none }
+button, select, input, textarea {
+  background: var(--control); border: 1px solid var(--line); border-radius: 5px;
+  color: var(--text); font: inherit; font-size: 14px; min-height: 34px; padding: 5px 10px; min-width: 0;
+}
+button, summary, select, input:is([type=color],[type=checkbox]) { cursor: pointer }
+button, summary, nav, .row, .check, .collection { display: flex; align-items: center; gap: 9px }
+button { justify-content: center; white-space: nowrap }
+button:hover:enabled, summary:hover, select:hover { background-color: var(--hover) }
+button:disabled, select:disabled { opacity: .48; cursor: default }
+button.primary { background: var(--accent); border-color: transparent; color: var(--ink); font-weight: 600; padding-inline: 18px }
+button.primary:hover:enabled { background: var(--accent); filter: brightness(.92) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+label { display: grid; gap: 5px; min-width: 0 }
+input[type=color] { padding: 3px; width: 43px }
+input[type=color]::-webkit-color-swatch { border: none; border-radius: 2px }
+input[type=checkbox] { width: 17px; height: 17px; min-height: 0; margin: 0 }
+textarea { resize: vertical }
+nav { padding: 6px 20px; border-bottom: 1px solid var(--line); gap: 6px; flex-wrap: wrap }
+nav button, .library button, [popover] button, .controls button { background: transparent; border-color: transparent }
+nav button { padding: 7px 14px; color: var(--muted); font-weight: 500 }
+nav button[aria-current=true] { background: var(--control); color: var(--text) }
+nav button[aria-current=true] i { color: var(--accent) }
+nav span { margin-left: auto; margin-right: 8px }
+nav span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor }
+.online::before { background: var(--accent) }
+.notice, [role=alert] { padding: 8px 22px; background: var(--panel) }
+.workspace { display: grid; grid-template-columns: minmax(0,1fr) clamp(252px,27vw,350px); min-height: 0; flex: 1 }
+.canvas, .library, .scroll { overflow: auto; min-height: 0 }
+.sheet { max-width: 920px; padding: 20px clamp(18px,4vw,60px); margin: auto }
+.collection { flex: 1; min-width: 0; align-items: end; gap: 5px }
+.collection label, .row label, .row h2, .row span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+[popover] {
+  margin: 4px 0; inset: anchor(bottom) anchor(right) auto auto;
+  position-try-fallbacks: flip-block; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 7px; padding: 4px; box-shadow: 0 6px 18px #0003;
+}
+[popover] button { width: 100%; min-width: 135px; justify-content: start }
+.preview {
+  display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); grid-template-rows: repeat(3,1fr);
+  gap: clamp(6px, .85vw, 13px); margin: 22px 0 8px; aspect-ratio: 2.12; min-height: 224px; width: 100%;
+}
+.tile { position: relative; flex-direction: column; gap: 5px; background: var(--tile); border-radius: 8px; padding: 4px; cursor: grab }
+.tile > * { pointer-events: none }
+.tile[aria-pressed=true], .tile.over { outline: 2px solid var(--accent); outline-offset: 1px }
+.tile.over { opacity: .65 }
+.tile i { font-size: clamp(23px,2.7vw,36px) }
+.tile img { width: clamp(24px,3vw,40px); height: clamp(24px,3vw,40px); object-fit: contain }
+.tile span { font-size: 12px; max-width: 100%; text-overflow: ellipsis; overflow: hidden }
+.tile .empty { color: var(--muted); opacity: .4; font-size: 20px; font-weight: 300 }
+.tile[aria-pressed=true] .empty { color: var(--accent); opacity: 1 }
+.controls { justify-content: space-between; margin-bottom: 12px }
+.controls button { color: var(--muted); padding-inline: 0 }
+.controls label { display: flex; align-items: center; justify-content: end; gap: 10px }
+section { border-top: 1px solid var(--line); padding-block: 18px; display: grid; gap: 14px; justify-items: start }
+section > :is(div,label), form { width: 100% }
+.fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto; gap: 9px; align-items: end }
+.bottom { align-items: end }
+aside { min-height: 0; display: flex; flex-direction: column; padding: 22px 14px 0; gap: 13px; background: var(--panel); border-left: 1px solid var(--line) }
+aside h2 { padding-inline: 5px }
+summary { list-style: none; padding: 11px 6px; font-weight: 600; border-radius: 4px }
+summary i:last-child { margin-left: auto; font-size: 14px; transform: rotate(-90deg) }
+details[open] summary i:last-child { transform: none }
+details { border-bottom: 1px solid var(--line); padding-bottom: 4px }
+.library button { justify-content: start; width: 100%; padding-left: 17px; text-align: left; white-space: normal; cursor: grab }
+.library button i { color: var(--muted) }
+.page { max-width: 760px; padding: 28px; margin: auto }
+.page h1, form, .page p, .page .bottom { margin-bottom: 16px }
+.page .check { font-size: 14px; color: var(--text) }
+.page .row { flex-wrap: wrap }
+.pair { display: flex; align-items: center; flex-wrap: wrap; gap: 28px }
+.pair img { width: min(270px,100%); image-rendering: pixelated }
+.pair div { flex: 1; min-width: 240px }
+.pair label { margin: 18px 0 8px }
+@media (max-width: 780px) {
+  .workspace { display: block; overflow: auto }
+  .canvas { overflow: visible }
+  aside { padding-bottom: 16px }
+  nav span { display: none }
+  .bottom { flex-wrap: wrap }
+  .bottom label { flex-basis: 100% }
+}
