@@ -49,6 +49,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -206,7 +208,8 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
     BackHandler(enabled = (settingsOpen || folderId != null) && dialog.isEmpty()) {
         if (settingsOpen) settingsOpen = false else back()
     }
-    MaterialTheme(colorScheme = remember(preferences.light, preferences.accent) { deckColors(preferences) }) {
+    val colors = remember(preferences.light, preferences.accent) { deckColors(preferences) }
+    DeckTheme(colors) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (settingsOpen) {
                 DeckSettings(preferences, compact, pc, connection.address, deck.connection, deck.hardware,
@@ -214,7 +217,7 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                         if (deck.connection == Connection.ONLINE || deck.connection == Connection.CONNECTING)
                             connection.pauseConnection() else connection.resumeConnection()
                     }, update,
-                    connection::setPreferences, { dialog = it }, updates::check, installUpdate,
+                    connection::setPreferences, { dialog = it }, { settingsOpen = false; scan() }, updates::check, installUpdate,
                     { update.version?.let(updates::acknowledgeNotice) }, { settingsOpen = false })
             } else Column(
                 Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp),
@@ -376,6 +379,13 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                 dismissButton = { TextButton(onClick = { dialog = "" }) { Text(tr("app.cancel")) } },
             )
         }
+    }
+}
+
+@Composable
+private fun DeckTheme(colors: androidx.compose.material3.ColorScheme, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
     }
 }
 
@@ -633,7 +643,9 @@ private fun DeckTile(key: DeckKey, song: Song?, preferences: LocalPreferences, s
             else DeckIcon(key.iconId ?: "Grid", if (active && key.iconColor == null) activeColor else iconColor, size = iconSize)
             if (key.label.isNotEmpty() && (side >= 46.dp || statusText.isEmpty()))
                 Text(key.label, color = textColor, fontSize = 12.sp, lineHeight = 13.sp,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = if (side >= iconSize + (if (statusText.isEmpty()) 36.dp else 50.dp)) 2 else 1,
+                    overflow = TextOverflow.Ellipsis)
             if (statusText.isNotEmpty())
                 Text(statusText, color = if (active) activeColor else textColor, fontSize = 10.sp,
                     lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

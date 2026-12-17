@@ -29,7 +29,7 @@ private val sections = listOf("Settings" to "settings.general", "Palette" to "ap
 @Composable
 internal fun DeckSettings(
     prefs: LocalPreferences, compact: Boolean, pc: String?, address: String?, connection: Connection, hardware: Hardware,
-    toggleConnection: () -> Unit, update: UpdateStatus, change: (LocalPreferences) -> Unit, open: (String) -> Unit,
+    toggleConnection: () -> Unit, update: UpdateStatus, change: (LocalPreferences) -> Unit, open: (String) -> Unit, scan: () -> Unit,
     check: () -> Unit, install: () -> Unit, acknowledge: () -> Unit, close: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -43,11 +43,17 @@ internal fun DeckSettings(
             Text(tr("app.settings"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
         if (compact) {
-            SecondaryScrollableTabRow(selectedTabIndex = selected, edgePadding = 6.dp,
-                containerColor = colors.background, contentColor = colors.primary) {
-                sections.forEachIndexed { index, (_, label) ->
-                    Tab(selected == index, onClick = { selected = index }, text = { Text(tr(label)) },
-                        unselectedContentColor = colors.onSurfaceVariant)
+            val labels = listOf("settings.general", "settings.theme", "settings.pc", "settings.stats", "update.title")
+            SecondaryTabRow(selectedTabIndex = selected, containerColor = colors.background, contentColor = colors.primary) {
+                sections.forEachIndexed { index, (icon, label) ->
+                    val active = selected == index
+                    Tab(active, onClick = { selected = index }, unselectedContentColor = colors.onSurfaceVariant,
+                        modifier = Modifier.semantics { contentDescription = tr(label) }) {
+                        Spacer(Modifier.height(8.dp))
+                        DeckIcon(icon, if (active) colors.primary else colors.onSurfaceVariant)
+                        Text(tr(labels[index]), style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(vertical = 5.dp))
+                    }
                 }
             }
         } else HorizontalDivider(color = colors.outlineVariant)
@@ -123,20 +129,26 @@ internal fun DeckSettings(
                                 TextButton(onClick = { open("address") }) { Text(tr("devices.changeAddress")) }
                                 TextButton(onClick = { open("forget") }) { Text(tr("devices.forget"), color = colors.error) }
                             }
+                            if (pc == null) {
+                                Text(tr("devices.startHint"), color = colors.onSurfaceVariant)
+                                Button(onClick = scan, enabled = connection != Connection.PAIRING) {
+                                    Text(tr("devices.scan"))
+                                }
+                            }
                             TextButton(onClick = { open("pair") }, enabled = connection != Connection.PAIRING) {
                                 DeckIcon("QrCode", colors.primary, Modifier.padding(end = 8.dp))
-                                Text(tr("devices.pair"))
+                                Text(tr(if (pc == null) "devices.manual" else "devices.pair"))
                             }
                         }
                         3 -> {
                             Toggle("settings.monitor", prefs.showMonitor) { change(prefs.copy(showMonitor = it)) }
                             if (prefs.showMonitor) {
                                 Heading("monitor.position")
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     MonitorPosition.entries.forEach { position ->
                                         FilterChip(selected = prefs.monitorPosition == position,
                                             onClick = { change(prefs.copy(monitorPosition = position)) },
-                                            label = { Text(tr(position.label)) })
+                                            label = { Text(tr(if (compact && position == MonitorPosition.AUTO) "monitor.shortAuto" else position.label)) })
                                     }
                                 }
                                 MonitorBar(hardware, prefs)
