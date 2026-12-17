@@ -7,9 +7,14 @@ ControlDeck turns your Android phone into a button panel for your Windows PC. Ke
 
 The downloads will appear on the releases page once the first public version is out. Look for **ControlDeck-Setup.exe** for Windows 10 (version 2004 or later) or Windows 11 on a 64-bit PC, and **ControlDeck.apk** for Android 7 or later.
 
-## Windows editor
+## Run from source
 
-The C# host loads React locally in the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Run `bun install` once, then `bun dev:windows` or `bun build:windows`. Both build the editor automatically. Use `bun run build:editor` to check and bundle just the frontend.
+Run `bun install` once from the repository root.
+
+- `bun run start:windows` builds and launches the editor. Closing this test window exits the app. Quit any existing tray instance first. The installed app still runs in the tray.
+- `bun run start:android` builds and installs the debug APK on a connected device. Set `ANDROID_SERIAL` if several are connected. With no device connected it launches the first Android Studio virtual device, or the one named by `CONTROLDECK_AVD`. Close the emulator, stay on its home screen for about six seconds, or press Ctrl+C to finish. Existing emulators are left running.
+
+The original `bun dev:windows` and `bun dev:android` commands are aliases. Builds use temporary compiler processes. The C# host loads React locally in the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use `bun run build:editor` to check and bundle just the frontend.
 
 ## Set it up
 

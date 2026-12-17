@@ -1,6 +1,7 @@
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startAndroid } from "./start-android";
 import { androidSigning, assertUpdateSigner } from "./android-signing";
 
 const root = join(import.meta.dir, "..");
@@ -18,6 +19,7 @@ async function run(command: string[], capture = false, cwd = root, env = process
 }
 
 function gradle(args: string[], env = process.env) {
+  args = ["--no-daemon", ...args];
   return run(process.platform === "win32" ? ["cmd.exe", "/d", "/c", "gradlew.bat", ...args] : ["sh", "./gradlew", ...args], false, android, env);
 }
 
@@ -30,7 +32,7 @@ async function buildAndroid(version: string, output: string, env = process.env) 
 async function buildWindows(version: string, output: string) {
   const payload = await mkdtemp(join(tmpdir(), "controldeck-publish-"));
   try {
-    await run(["dotnet", "publish", "-c", "Release", "-r", "win-x64", "--self-contained", "false",
+    await run(["dotnet", "publish", "--disable-build-servers", "-p:UseSharedCompilation=false", "-c", "Release", "-r", "win-x64", "--self-contained", "false",
       "-p:Version=" + version, "-p:DebugType=none", "-o", payload], false, windows);
     await mkdir(output, { recursive: true });
     const inno = Bun.env.CONTROLDECK_ISCC ?? join(Bun.env.ProgramFiles ?? "C:/Program Files", "Inno Setup 7", "ISCC.exe");
@@ -80,15 +82,24 @@ async function release() {
   await run(["gh", "release", "edit", tag, "--repo", repository, "--draft=false", "--latest"]);
 }
 
-const version = Bun.env.CONTROLDECK_BUILD_VERSION ?? "1.0.0";
+async function startVersion() {
+  // Avoid downgrading an existing debug install when starting from a tagged checkout.
+  const tag = await run(["git", "describe", "--tags", "--abbrev=0", "--match", "v*.0.0"], true).catch(() => "");
+  return versionPattern.test(tag) ? tag.slice(1) : "1.0.0";
+}
+
+const version = Bun.env.CONTROLDECK_BUILD_VERSION ??
+  (process.argv[2]?.startsWith("start:") ? await startVersion() : "1.0.0");
 if (!versionPattern.test(version) || version.startsWith("v")) throw new Error("Expected build version X.0.0");
 switch (process.argv[2]) {
-  case "dev:android":
-    await gradle([":app:installDebug"]);
-    await run(["adb", "shell", "am", "start", "-n", "com.controldeck.mobile/.MainActivity"], false, android);
+  case "start:android":
+    await gradle([":app:assembleDebug", "-PcontrolDeckVersion=" + version]);
+    await startAndroid(join(android, "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
     break;
-  case "dev:windows":
-    await run(["dotnet", "run"], false, windows);
+  case "start:windows":
+    await run(["dotnet", "build", "--disable-build-servers", "-p:UseSharedCompilation=false",
+      "-p:Version=" + version, "-o", "bin/start"], false, windows);
+    await run([join(windows, "bin", "start", "ControlDeck.exe"), "--exit-on-close"], false, windows);
     break;
   case "build:android":
     await buildAndroid(version, dist);

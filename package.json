@@ -3,8 +3,10 @@
   "private": true,
   "scripts": {
     "build:editor": "tsc -p projects/editor && bun --bun vite build projects/editor",
-    "dev:android": "bun scripts/tasks.ts dev:android",
-    "dev:windows": "bun scripts/tasks.ts dev:windows",
+    "start:android": "bun scripts/tasks.ts start:android",
+    "start:windows": "bun scripts/tasks.ts start:windows",
+    "dev:android": "bun run start:android",
+    "dev:windows": "bun run start:windows",
     "build:android": "bun scripts/tasks.ts build:android",
     "build:windows": "bun scripts/tasks.ts build:windows",
     "build:all": "bun scripts/tasks.ts build:all",

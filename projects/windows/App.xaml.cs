@@ -49,10 +49,16 @@ public sealed partial class App : Application
             var updates = new ReleaseUpdates(InstallUpdate);
             window = new ShellWindow(store, server, updates);
             window.ApplyTheme(store.Data.Preferences);
+            var exitOnClose = Environment.GetCommandLineArgs().Contains("--exit-on-close");
             window.AppWindow.Closing += (_, e) =>
             {
                 if (exiting) return;
                 e.Cancel = true;
+                if (exitOnClose)
+                {
+                    window.DispatcherQueue.TryEnqueue(async () => await Quit());
+                    return;
+                }
                 window.AppWindow.Hide();
                 window.ReleaseEditor();
             };
