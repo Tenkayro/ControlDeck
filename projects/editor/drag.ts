@@ -45,7 +45,17 @@ export function beginDrag(event: PointerEvent<HTMLButtonElement>, source: string
       if (typeof source === 'string') send('assign', source, Number(slot))
       else send('move', undefined, Number(slot), source)
     }
-    ghost?.remove()
+    if (ghost && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const preview = ghost
+      const end = (e?.type === 'pointerup' && target ? target : button).getBoundingClientRect()
+      const start = preview.getBoundingClientRect()
+      const dx = end.left - start.left + (end.width - start.width) / 2
+      const dy = end.top - start.top + (end.height - start.height) / 2
+      preview.animate([
+        { translate: '0px 0px', opacity: 1 },
+        { translate: dx + 'px ' + dy + 'px', opacity: 0 }
+      ], {duration: 145, easing: 'ease-out'}).onfinish = () => preview.remove()
+    } else ghost?.remove()
     target?.classList.remove('over')
     button.classList.remove('drag-source')
     button.removeEventListener('pointermove', move)

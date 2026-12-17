@@ -4,6 +4,7 @@ import { send, t, useEditor, type Pair } from './bridge'
 import { Workspace } from './Deck'
 import { Settings, Updates } from './Settings'
 import { Icon } from './Icon'
+import '@fontsource-variable/geist'
 import './style.css'
 
 function Devices({pair}: {pair: Pair}) {

@@ -39,8 +39,8 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
   }
   return <aside>
     <h2>{t('deck.actions')}</h2>
-    <input type="search" value={query} onChange={e => search(e.target.value)}
-      placeholder={t('deck.search')} aria-label={t('deck.search')} />
+    <div className="search"><input type="search" value={query} onChange={e => search(e.target.value)}
+      placeholder={t('deck.search')} aria-label={t('deck.search')} /></div>
     <div className="library">
       {!groups.size && <p>{t('deck.noActions')}</p>}
       {[...groups].map(([category, items]) =>
@@ -65,7 +65,7 @@ function Preview({deck}: {deck: Deck}) {
   }
   return <div className="preview">
     {deck.tiles.map(tile => <button key={tile.index} data-slot={tile.index} aria-pressed={tile.selected}
-      className="tile"
+      className="tile" data-empty={!tile.hasContent}
       style={{backgroundColor: tile.background ?? undefined, color: tile.foreground ?? undefined}}
       aria-label={tile.name} title={tile.name + '\n' + t('editor.move')}
       onClick={() => send('select', undefined, tile.index)}
@@ -100,9 +100,9 @@ function Preview({deck}: {deck: Deck}) {
     </button>)}
     <div ref={menu} className="tile-menu" popover="auto">
       <button onClick={() => choose('select')}>{t('deck.edit')}</button>
-      <button disabled={!context.canRun} onClick={() => choose('runTile')}>{t('deck.run')}</button>
+      <button disabled={!context.canRun} onClick={() => choose('runTile')}><Icon name="Play"/>{t('deck.run')}</button>
       <button disabled={!context.hasContent || !deck.tiles.some(k => !k.hasContent)}
-        onClick={() => choose('duplicateTile')}>{t('deck.duplicate')}</button>
+        onClick={() => choose('duplicateTile')}><Icon name="Collections"/>{t('deck.duplicate')}</button>
       <button disabled={!context.hasContent} onClick={() => choose('deleteTile')}>{t('app.delete')}</button>
     </div>
   </div>
@@ -113,9 +113,9 @@ function Inspector({d, icons}: {d: Deck; icons: Choice[]}) {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => edit('argument', e.target.value) }
   return <section className="inspector">
     <div className="row">
-      <h2>{d.keyTitle}</h2>
+      <h2 key={d.index}>{d.keyTitle}</h2>
       <button disabled={!d.canClear && !d.canApply} onClick={() => send('clear')}>{t('deck.clear')}</button>
-      <button className="primary" disabled={!d.canApply} onClick={() => send('apply')}>{t('app.apply')}</button>
+      <button className="primary" disabled={!d.canApply} onClick={() => send('apply')}><Icon name="Checkmark"/>{t('app.apply')}</button>
     </div>
     <div className="fields">
       <label>{t('deck.label')}<input maxLength={40} value={d.label} onChange={e => edit('label', e.target.value)}/></label>
@@ -159,9 +159,9 @@ export function Workspace({deck: d, actions, icons}: {deck: Deck; actions: Actio
           <Collection kind="Profile" items={d.profiles} selected={d.profileId} removable={d.profiles.length > 1}/>
           <Collection kind="Page" items={d.pages} selected={d.pageId} removable={d.canDeletePage}/>
         </div>
-        <Preview deck={d}/>
+        <Preview key={d.pageId + d.selectedScreen} deck={d}/>
         <div className="row controls">
-          <button onClick={() => send('resize')}>{d.tileCountLabel}</button>
+          <button onClick={() => send('resize')}><Icon name="Grid"/>{d.tileCountLabel}</button>
           {d.screens.length > 1 && <label>{t('deck.screen')}
             <select value={d.selectedScreen} onChange={e => send('screen', Number(e.target.value))}>
               {d.screens.map(n => <option key={n} value={n-1}>{n}</option>)}
