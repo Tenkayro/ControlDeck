@@ -1,5 +1,5 @@
 import { geometry, Monitor, sampleDisplay } from './PhonePreview'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { beginDrag } from './drag'
 import { edit, send, t, type Action, type Choice, type Deck, type Status, type Song, type PhonePreview } from './bridge'
 import { Icon, IconPicker } from './Icon'
@@ -46,7 +46,8 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
   }
   return <aside>
     <h2>{t('deck.actions')}</h2>
-    <div className="search"><Icon name="Search"/><input type="search" value={query} onChange={e => search(e.target.value)}
+    <p className="assign-help">{t('deck.assignHint')}</p>
+    <div className="search"><Icon name="Search"/><input id="action-search" type="search" value={query} onChange={e => search(e.target.value)}
       placeholder={t('deck.search')} aria-label={t('deck.search')} /></div>
     <div className="library">
       {!groups.size && <p>{t('deck.noActions')}</p>}
@@ -64,36 +65,52 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
 }
 
 function LayoutPicker({deck}: {deck: Deck}) {
-  const panel = useRef<HTMLDivElement>(null)
   const [total, setTotal] = useState(String(deck.tileCount))
   const [limit, setLimit] = useState(String(deck.tilesPerScreen))
   const [width, setWidth] = useState(deck.columns)
+  useEffect(() => setTotal(String(deck.tileCount)), [deck.tileCount])
+  useEffect(() => {
+    setLimit(String(deck.tilesPerScreen))
+    setWidth(deck.columns)
+  }, [deck.tilesPerScreen, deck.columns])
   const capacity = Number(limit)
   const valid = Number.isInteger(capacity) && capacity >= 1 && capacity <= 60
   const columns = valid ? Math.min(capacity, Math.max(Math.ceil(capacity / 6), width)) : width
   const rows = Math.ceil(capacity / columns)
+  function resize(nextLimit: number, nextWidth: number) {
+    if (!Number.isInteger(nextLimit) || nextLimit < 1 || nextLimit > 60) return
+    const cols = Math.max(Math.ceil(nextLimit / 6), Math.min(nextLimit, nextWidth))
+    setWidth(cols)
+    send('resize', {pageId:deck.pageId, capacity:nextLimit, columns:cols})
+  }
   return <>
     <button popoverTarget="layout" title={t('deck.layout')} onClick={() => {
       setTotal(String(deck.tileCount)); setLimit(String(deck.tilesPerScreen)); setWidth(deck.columns)
     }}><Icon name="Grid"/>{deck.tileCountLabel}</button>
-    <div popover="auto" id="layout" ref={panel}>
+    <div popover="auto" id="layout">
       <form onSubmit={event => {
         event.preventDefault()
-        if (!valid) return
-        send('resize', {pageId:deck.pageId, total:Number(total), capacity, columns})
-        panel.current?.hidePopover()
+        if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
       }}>
         <h2>{t('deck.layout')}</h2>
         <div className="row presets">
           {[[4,2],[5,3],[6,3],[8,4]].map(([x,y]) =>
             <button type="button" key={x} aria-pressed={x === columns && x*y === capacity}
-              onClick={() => {setLimit(String(x*y)); setWidth(x)}}>{x} × {y}</button>)}
+              onClick={() => {setLimit(String(x*y)); resize(x*y, x)}}>{x} × {y}</button>)}
         </div>
         <label>{t('deck.tileCount')}<input type="number" min={1} max={deck.maxTiles} required
-          value={total} onChange={event => setTotal(event.target.value)}/></label>
+          value={total} onBlur={() => {
+            const count = Number(total)
+            if (Number.isInteger(count) && count >= 1 && count <= deck.maxTiles && count !== deck.tileCount)
+              send('resize', {pageId:deck.pageId, total:count})
+            setTotal(String(deck.tileCount))
+          }} onChange={event => setTotal(event.target.value)}/></label>
         <label>{t('deck.perScreen')}<input type="number" min={1} max={60} required
-          value={limit} onChange={event => setLimit(event.target.value)}/></label>
-        <label>{t('deck.columns')}<select value={columns} onChange={event => setWidth(Number(event.target.value))}>
+          value={limit} onBlur={() => {
+            if (Number(limit) !== deck.tilesPerScreen) resize(capacity, columns)
+            if (!valid) setLimit(String(deck.tilesPerScreen))
+          }} onChange={event => setLimit(event.target.value)}/></label>
+        <label>{t('deck.columns')}<select value={columns} onChange={event => resize(capacity,Number(event.target.value))}>
           {Array.from({length:10},(_,i) => i+1).filter(n => n <= capacity && capacity <= n*6)
             .map(n => <option key={n}>{n}</option>)}
         </select></label>
@@ -102,7 +119,7 @@ function LayoutPicker({deck}: {deck: Deck}) {
         </div>}
         <p>{valid && Number(total) > 0 && t('deck.layoutSummary').replace('{0}',String(columns))
           .replace('{1}',String(rows)).replace('{2}',String(Math.ceil(Number(total)/capacity)))}</p>
-        <button className="primary" type="submit">{t('app.apply')}</button>
+        <button type="button" popoverTarget="layout" popoverTargetAction="hide">{t('app.done')}</button>
       </form>
     </div>
   </>
@@ -199,21 +216,25 @@ function Preview({deck, song, preview}: {preview: PhonePreview; deck: Deck; song
 }
 
 function Inspector({d, icons, connected, open}: {d: Deck; icons: Choice[]; connected: boolean; open: () => void}) {
-  const field = { value: d.argument, maxLength: 2048, placeholder: d.argumentHint,
+  const tile = d.tiles.find(item => item.selected)!
+  const field = { value: d.argument, onBlur: () => send('commit'), maxLength: 2048, placeholder: d.argumentHint,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => edit('argument', e.target.value) }
   return <section className="inspector">
     <div className="row">
       <h2 key={d.index}>{d.keyTitle}</h2>
-      <button disabled={!d.canClear && !d.canApply} onClick={() => send('clear')}>{t('deck.clear')}</button>
-      <button className="primary" disabled={!d.canApply} onClick={() => send('apply')}><Icon name="Checkmark"/>{t('app.apply')}</button>
+      {!tile.hasContent && <button className="primary" onClick={() => document.getElementById('action-search')?.focus()}>
+        <Icon name="Plus"/>{t('deck.chooseAction')}</button>}
+      {tile.canRun && <button onClick={() => send('runTile',d.pageId,d.index)}><Icon name="Play"/>{t('deck.run')}</button>}
+      {(d.canClear || d.canApply) && <button title={t('deck.clear')} aria-label={t('deck.clear')} onClick={() => send('clear')}>
+        <Icon name="Trash2"/></button>}
     </div>
-    <div className="fields">
+    {tile.hasContent && <div className="fields">
       <label>{t('deck.label')}<input maxLength={40} value={d.label} onChange={e => edit('label', e.target.value)}/></label>
       <IconPicker deck={d} icons={icons}/>
-      <button title={t('deck.importIcon')} onClick={() => send('import')}><Icon name="FolderOpen" /></button>
+      <button aria-label={t('deck.importIcon')} title={t('deck.importIcon')} onClick={() => send('import')}><Icon name="FolderOpen" /></button>
       <input type="color" value={d.color} title={t('deck.color')} aria-label={t('deck.color')}
         onChange={e => edit('color', e.target.value)} />
-    </div>
+    </div>}
     {d.discordChannel && connected && <button onClick={() => send('discordChannel')}>
       <Icon name="Chat"/>{t(d.argument ? 'discord.changeChannel' : 'discord.chooseChannel')}
     </button>}
@@ -264,7 +285,7 @@ export function Workspace({deck: d, actions, icons, status, song, preview}: {pre
         </div>}
         <Preview song={song} preview={preview} deck={d}/>
         <div className="row controls">
-          <LayoutPicker deck={d}/>
+          <LayoutPicker key={d.pageId} deck={d}/>
           {d.screens.length > 1 && <label>{t('deck.screen')}
             <select value={d.selectedScreen} onChange={e => send('screen', Number(e.target.value))}>
               {d.screens.map(n => <option key={n} value={n-1}>{n}</option>)}

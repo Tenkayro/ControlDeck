@@ -271,11 +271,18 @@ internal fun DeckScreen(connection: DeckConnection, updates: AppUpdates, install
                         Text(tr("devices.savedHint"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = connection::resumeConnection) { Text(tr("devices.reconnect")) }
                     }
-                } else if (profile == null || pager == null) {
+                } else if (profile == null || pager == null || deck.connection == Connection.REVOKED || deck.connection == Connection.UNTRUSTED) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (deck.connection == Connection.UNPAIRED || deck.connection == Connection.REVOKED ||
                             deck.connection == Connection.UNTRUSTED) {
-                            Button(onClick = { dialog = "pair" }) { Text(tr("devices.pair")) }
+                            Column(Modifier.deckScroll().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(tr("devices.pair"), style = MaterialTheme.typography.titleLarge)
+                                Text(tr("devices.startHint"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Button(onClick = scan) { Text(tr("devices.scan")) }
+                                TextButton(onClick = { dialog = "pair" }) { Text(tr("devices.manual")) }
+                            }
                         } else Text(if (deck.connection == Connection.OFFLINE) tr("devices.offlineHint")
                             else tr("devices.loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

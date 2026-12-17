@@ -207,6 +207,7 @@ public sealed partial class EditorViewModel : ObservableObject
     private void LoadDraft()
     {
         loading = true;
+        EditStatus = "";
         var key = page.Keys[index];
         var definition = ActionCatalog.Find(key.Action);
         KeyTitle = definition?.Name ?? (key.Action.StartsWith("discord.", StringComparison.Ordinal)
@@ -297,8 +298,9 @@ public sealed partial class EditorViewModel : ObservableObject
         Apply();
     }
 
-    private void Clear()
+    private async Task Clear()
     {
+        if (!await dialogs.Confirm(Strings.Get("deck.clear"), Strings.Format("deck.clearConfirm", index + 1))) return;
         if (UpdateKeys(keys => keys[index] = new DeckKey())) LoadDraft();
     }
 
@@ -329,7 +331,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (await dialogs.PickPath(true, false) is { } path) Argument = path;
     }
 
-    private bool SaveDraft()
+    internal bool SaveDraft()
     {
         if (!dirty) return true;
         var key = DraftKey();

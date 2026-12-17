@@ -293,10 +293,14 @@ select::picker(select) { scrollbar-gutter: stable }
 .pref-menu button[aria-current=true] { color: var(--text); background: var(--hover) }
 .pref-menu button[aria-current=true] i, .theme-choices button > i { color: var(--accent) }
 .pref-body { padding: 30px clamp(20px,4vw,48px) }
-.pref-body h2 { font-size: 22px; margin-bottom: 18px }
+.pref-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px }
+.pref-body h2 { font-size: 22px; margin: 0 }
+.pref-heading small { display: flex; align-items: center; gap: 6px; color: var(--muted) }
+.setting-input small { color: var(--danger, #e65454) }
+.assign-help { font-size: 12px; margin: 4px 0 12px; line-height: 1.45 }
 .pref-body h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 9px; font-weight: 600 }
 .pref-body section { padding-block: 22px; gap: 16px }
-.pref-body .row, .preferences footer { flex-wrap: wrap }
+.pref-body .row { flex-wrap: wrap }
 .option { display: flex; align-items: center; gap: 20px; justify-content: space-between; cursor: pointer; color: var(--text) }
 .option small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px }
 @media (forced-colors:none) {
@@ -316,8 +320,6 @@ select::picker(select) { scrollbar-gutter: stable }
 .sample i:last-child { grid-column: 2; width: 80% }
 .swatches button { width: 25px; height: 25px; min-height: 0; padding: 0; border-radius: 50% }
 .swatches button[aria-pressed=true] { outline: 1px solid var(--text); outline-offset: 3px }
-.preferences footer { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--panel); border-top: 1px solid var(--line) }
-.preferences footer span { flex: 1; color: var(--muted) }
 @media (prefers-reduced-motion:no-preference) {
   .option input::before { transition: transform 230ms var(--spring-ease) }
 }

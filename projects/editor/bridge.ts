@@ -22,9 +22,9 @@ export type Pair = {
   qr: string | null; devices: (Choice & { added: number; connected: number | null; lastPress: number | null })[]; message: string
 }
 export type Preferences = {
-  reduceMotion: boolean; alwaysShowScrollbars: boolean; checkUpdates: boolean; version: string; saveCount: number
+  reduceMotion: boolean; alwaysShowScrollbars: boolean; checkUpdates: boolean; version: string
   light: boolean; accentHex: string; autostart: boolean; automaticObs: boolean
-  port: string; hasPassword: boolean; message: string; obsMessage: string
+  port: string; hasPassword: boolean; obsMessage: string
 }
 export type Song = { title: string; artist: string; cover: string | null; playing: boolean }
 export type Status = {
@@ -64,12 +64,23 @@ export const t = (key: string) => state.strings[key] ?? key
 // Keep edits ordered across asynchronous system dialogs. Only the newest unsent
 // value of a continuous input (e.g. the color picker) needs to cross the bridge.
 const queue: Request[] = []
+let commitTimer: number | undefined
 function dispatch() {
   if (queue.length) host.postMessage(queue[0])
 }
 export function send(command: string, value?: unknown, slot?: number, from?: number) {
+  if (command === 'tab') clearTimeout(commitTimer)
+  if (['label','color','iconSize','iconColor'].includes(command)) {
+    clearTimeout(commitTimer)
+    commitTimer = window.setTimeout(() => send('commit'), 280)
+  }
   if (command === 'tick' && queue.length) return
   const last = queue.at(-1)
+  if (queue.length > 1 && command === 'setting' && last?.command === command &&
+      (value as {field:string}).field === (last.value as {field:string}).field) {
+    last.value = value
+    return
+  }
   if (queue.length > 1 && last?.command === command && ['label','color','argument','iconSize','iconColor'].includes(command)) {
     last.value = value
     return

@@ -26,7 +26,9 @@ function App() {
         <Icon name="QrCode"/>{t('devices.title')}</button>
       <button aria-current={!!prefs} onClick={() => !prefs && send('tab','settings')}>
         <Icon name="Settings"/>{t('app.settings')}</button>
-      <span role="status" title={connection} className={count > 0 ? 'online' : ''}>{connection}</span>
+      {!count && status.serverReady && deck ? <button style={{marginLeft:'auto'}} title={connection}
+        onClick={() => send('tab','devices')}>{t('devices.connectPhone')}</button> :
+      <span role="status" title={connection} className={count > 0 ? 'online' : ''}>{connection}</span>}
     </nav>
     {error && <div role="alert">{error}</div>}
     {deck && status.hasUpdate && <div className="notice"><Updates status={status}/></div>}

@@ -81,6 +81,7 @@ public sealed partial class ShellWindow
 
     internal void ReleaseEditor()
     {
+        Model.SaveDraft();
         ready = false;
         discordLink?.Cancel();
         devices?.Dispose();
@@ -133,6 +134,7 @@ public sealed partial class ShellWindow
             else if (!ready) return;
             else if (command == "tab")
             {
+                if (!Model.SaveDraft()) throw new LocalizedError("error.saveDeck");
                 devices?.Dispose();
                 devices = null;
                 settings = null;
@@ -155,7 +157,7 @@ public sealed partial class ShellWindow
             else if (command == "discordConnect" || (settings != null && command == "discordDisconnect"))
                 _ = LinkDiscord(command == "discordConnect");
             else if (command == "discordCancel") discordLink?.Cancel();
-            else if (settings is { } s) SettingsCommand(s, command, request);
+            else if (settings is { } s) await SettingsCommand(s, command, request);
             else if (command == "discordChannel") await ChooseDiscordChannel();
             else await Model.Handle(command, request, server);
 
@@ -165,10 +167,7 @@ public sealed partial class ShellWindow
             else if (settings is { } prefs)
             {
                 SendStatus();
-                Send(new { prefs = new { prefs.Light, prefs.AccentHex, prefs.Autostart, prefs.AutomaticObs,
-                    prefs.ReduceMotion, prefs.AlwaysShowScrollbars, prefs.CheckUpdates, prefs.SaveCount,
-                    version = typeof(ShellWindow).Assembly.GetName().Version?.ToString(3),
-                    prefs.Port, prefs.HasPassword, prefs.Message, prefs.ObsMessage }, done = true });
+                Send(new { prefs = prefs.Snapshot(), done = true });
             }
             else Send(new { deck = Model.Snapshot(), preview = server.Preview, done = true });
         }
@@ -207,30 +206,20 @@ public sealed partial class ShellWindow
         }
     }
 
-    private void SettingsCommand(SettingsViewModel model, string? command, JsonElement request)
+    private async Task SettingsCommand(SettingsViewModel model, string? command, JsonElement request)
     {
         switch (command)
         {
             case "check":
                 if (!updates.IsBusy) _ = updates.CheckCommand.ExecuteAsync(null);
                 break;
-            case "setup": model.SetupObsCommand.Execute(null); break;
-            case "save":
+            case "setup": model.SetupObs(); break;
+            case "setting":
                 var data = request.GetProperty("value");
-                model.ReduceMotion = data.GetProperty("reduceMotion").GetBoolean();
-                model.AlwaysShowScrollbars = data.GetProperty("alwaysShowScrollbars").GetBoolean();
-                model.CheckUpdates = data.GetProperty("checkUpdates").GetBoolean();
-                model.Light = data.GetProperty("light").GetBoolean();
-                model.Autostart = data.GetProperty("autostart").GetBoolean();
-                model.AutomaticObs = data.GetProperty("automaticObs").GetBoolean();
-                model.AccentHex = data.GetProperty("accentHex").GetString() ?? "";
-                model.Port = data.GetProperty("port").GetString() ?? "";
-                model.ClearPassword = data.GetProperty("clearPassword").GetBoolean();
-                var password = data.GetProperty("password").GetString() ?? "";
-                if (password.Length > 256) throw new InvalidDataException();
-                model.Password = password;
-                try { model.SaveCommand.Execute(null); }
-                finally { model.Password = ""; }
+                var field = data.GetProperty("field").GetString() ?? throw new InvalidDataException();
+                if (field == "clearPassword" && !await Confirm(Strings.Get("categories.obs"),
+                    Strings.Get("settings.removePassword"), Strings.Get("app.delete"))) return;
+                model.Change(field, data.GetProperty("value"));
                 break;
             default: throw new InvalidDataException();
         }

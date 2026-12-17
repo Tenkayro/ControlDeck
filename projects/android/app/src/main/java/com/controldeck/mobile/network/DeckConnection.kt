@@ -201,19 +201,19 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
         _deck.value = DeckState()
     }
 
-    fun updateAddress(input: String) {
-        val current = host ?: return
+    fun updateAddress(input: String): Boolean {
+        val current = host ?: return false
         val updated = runCatching {
             current.copy(endpoint = current.endpoint.withAddress(input)).also(store::setPairedHost)
         }.getOrElse {
-            _message.value = tr("error.address")
-            return
+            return false
         }
         disconnect()
         host = updated
         showConnection(idleState())
         retry = 0
         connect()
+        return true
     }
 
     fun dismissMessage() { _message.value = null }

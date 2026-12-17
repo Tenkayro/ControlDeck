@@ -32,7 +32,7 @@ public sealed partial class EditorViewModel
     {
         SelectKey(slot);
         if (index != slot) return;
-        if (command == "deleteTile") { Clear(); return; }
+        if (command == "deleteTile") { await Clear(); return; }
         if (!SaveDraft()) return;
         var key = page.Keys[slot];
         if (command == "duplicateTile")
@@ -84,11 +84,14 @@ public sealed partial class EditorViewModel
             case "resize":
                 var layout = request.GetProperty("value");
                 if (layout.GetProperty("pageId").GetString() != page.Id) throw new InvalidDataException();
-                await ResizePage(layout.GetProperty("total").GetInt32(), layout.GetProperty("capacity").GetInt32(),
-                    layout.GetProperty("columns").GetInt32());
+                if (layout.TryGetProperty("total", out var total))
+                    await ResizePage(total.GetInt32(), page.TilesPerScreen, page.Columns);
+                else
+                    await ResizePage(page.Keys.Length, layout.GetProperty("capacity").GetInt32(),
+                        layout.GetProperty("columns").GetInt32());
                 break;
-            case "apply": Apply(); break;
-            case "clear": Clear(); break;
+            case "commit": SaveDraft(); break;
+            case "clear": await Clear(); break;
             case "import": await ImportImage(); break;
             case "file" when CanBrowseFile: await BrowseFile(); break;
             case "folder" when CanBrowseFolder: await BrowseFolder(); break;
@@ -100,5 +103,6 @@ public sealed partial class EditorViewModel
             case "obs" when HasObsOptions: await ConfigureObs(); break;
             default: throw new InvalidDataException();
         }
+        if (command is "target" or "icon" or "import" or "file" or "folder") SaveDraft();
     }
 }

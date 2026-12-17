@@ -19,7 +19,7 @@ export function Devices({pair}: {pair: Pair}) {
           ? <button onClick={() => send('stopOffer')}>{t('devices.stop')}</button>
           : <button className="primary" onClick={() => send('offer')}><Icon name="QrCode"/>{t('devices.add')}</button>}
       </div>
-      {!pair.hasLink && <p>{t('devices.closed')}</p>}
+      {!pair.hasLink && <p>{t(pair.devices.length ? 'devices.knownHint' : 'devices.closed')}</p>}
       {pair.hasLink && <section className="pair">
         {pair.qr && <img alt={t('devices.showQr')} src={'data:image/png;base64,' + pair.qr}/>}
         <div>

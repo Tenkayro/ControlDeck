@@ -62,6 +62,7 @@ internal fun AccentDialog(preferences: LocalPreferences, save: (String) -> Unit,
     var input by remember { mutableStateOf(preferences.accent) }
     var color by remember { mutableStateOf(parseAccent(preferences.accent)) }
     val valid = accentPattern.matches(input)
+    fun persist() { if (accentPattern.matches(input)) save(input.uppercase(Locale.ROOT)) }
     fun update(next: Color) {
         color = next
         input = String.format(Locale.ROOT, "#%06X", next.toArgb() and 0xffffff)
@@ -76,26 +77,25 @@ internal fun AccentDialog(preferences: LocalPreferences, save: (String) -> Unit,
                     Box(Modifier.size(24.dp).background(color, RoundedCornerShape(4.dp)))
                     OutlinedTextField(input, {
                         input = it
-                        if (accentPattern.matches(it)) color = parseAccent(it)
+                        if (accentPattern.matches(it)) { color = parseAccent(it); persist() }
                     }, singleLine = true, isError = !valid, label = { Text(tr("app.accentHex")) }, modifier = Modifier.weight(1f))
                 }
-                AccentSlider("color.red", color.red) { update(color.copy(red = it)) }
-                AccentSlider("color.green", color.green) { update(color.copy(green = it)) }
-                AccentSlider("color.blue", color.blue) { update(color.copy(blue = it)) }
-                TextButton(onClick = { update(parseAccent(DEFAULT_ACCENT)) }) { Text(tr("app.accentReset")) }
+                AccentSlider("color.red", color.red, ::persist) { update(color.copy(red = it)) }
+                AccentSlider("color.green", color.green, ::persist) { update(color.copy(green = it)) }
+                AccentSlider("color.blue", color.blue, ::persist) { update(color.copy(blue = it)) }
+                TextButton(onClick = { update(parseAccent(DEFAULT_ACCENT)); persist() }) { Text(tr("app.accentReset")) }
             }
         },
-        confirmButton = { TextButton(enabled = valid, onClick = { save(input.uppercase(Locale.ROOT)); dismiss() }) { Text(tr("app.save")) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(tr("app.cancel")) } },
+        confirmButton = { TextButton(onClick = dismiss) { Text(tr("app.done")) } },
     )
 }
 
 @Composable
-private fun AccentSlider(key: String, channel: Float, change: (Float) -> Unit) {
+private fun AccentSlider(key: String, channel: Float, finish: () -> Unit, change: (Float) -> Unit) {
     val label = tr(key)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(.26f))
-        Slider(channel, change, modifier = Modifier.weight(.74f).semantics { contentDescription = label })
+        Slider(channel, change, onValueChangeFinished = finish, modifier = Modifier.weight(.74f).semantics { contentDescription = label })
     }
 }
 
@@ -125,14 +125,16 @@ internal fun PairDialog(connection: Connection, scan: () -> Unit, pair: (String)
 }
 
 @Composable
-internal fun AddressDialog(address: String, save: (String) -> Unit, dismiss: () -> Unit) {
+internal fun AddressDialog(address: String, connect: (String) -> Boolean, dismiss: () -> Unit) {
     var value by remember { mutableStateOf(address) }
+    var invalid by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(tr("devices.changeAddress")) },
-        text = { OutlinedTextField(value, { value = it }, singleLine = true, label = { Text(tr("devices.pcAddress")) },
+        text = { OutlinedTextField(value, { value = it; invalid = false }, isError = invalid,
+            supportingText = { if (invalid) Text(tr("error.address")) }, singleLine = true, label = { Text(tr("devices.pcAddress")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)) },
-        confirmButton = { TextButton(onClick = { save(value); dismiss() }, enabled = value.isNotBlank()) { Text(tr("app.save")) } },
+        confirmButton = { TextButton(onClick = { if (connect(value)) dismiss() else invalid = true }, enabled = value.isNotBlank()) { Text(tr("devices.reconnect")) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(tr("app.cancel")) } },
     )
 }

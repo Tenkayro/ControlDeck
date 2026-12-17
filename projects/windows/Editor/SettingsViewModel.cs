@@ -1,6 +1,5 @@
 using System.Diagnostics;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+using System.Text.Json;
 using ControlDeck.Deck;
 using ControlDeck.Integrations.Obs;
 using ControlDeck.Localization;
@@ -8,99 +7,82 @@ using Microsoft.Win32;
 
 namespace ControlDeck.Editor;
 
-public sealed partial class SettingsViewModel : ObservableObject
+internal sealed class SettingsViewModel(LocalStore store)
 {
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string StartupName = "ControlDeck";
-    private readonly LocalStore store;
-    private Preferences current;
-
-    [ObservableProperty] public partial bool Light { get; set; }
-    [ObservableProperty] public partial bool Autostart { get; set; }
-    [ObservableProperty] public partial string Port { get; set; }
-    [ObservableProperty] public partial string Password { get; set; }
-    [ObservableProperty] public partial bool ClearPassword { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ManualObs))] public partial bool AutomaticObs { get; set; }
-    [ObservableProperty] public partial string ObsMessage { get; set; } = Strings.Get("obs.setupDetails");
-    [ObservableProperty] public partial string AccentHex { get; set; }
-    [ObservableProperty] public partial string Message { get; set; }
-
-    public bool ReduceMotion { get; set; }
-    public bool AlwaysShowScrollbars { get; set; }
-    public bool CheckUpdates { get; set; }
-    public int SaveCount { get; private set; }
-
-    public bool HasPassword => current.ObsSecret.Length > 0;
-    public bool ManualObs => !AutomaticObs;
+    private string obsMessage = Strings.Get("obs.setupDetails");
     internal event Action<Preferences>? Saved;
 
-    internal SettingsViewModel(LocalStore store)
+    internal object Snapshot()
     {
-        Password = "";
-        Message = "";
-        this.store = store;
-        current = store.Data.Preferences;
-        Light = current.Light;
-        ReduceMotion = current.ReduceMotion;
-        AlwaysShowScrollbars = current.AlwaysShowScrollbars;
-        CheckUpdates = current.CheckUpdates;
-        AutomaticObs = current.UseAutomaticObs;
-        Port = current.ObsPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        AccentHex = current.Accent;
+        var current = store.Data.Preferences;
         using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
-        Autostart = key?.GetValue(StartupName) is string;
+        return new
+        {
+            current.Light, accentHex = current.Accent, autostart = key?.GetValue(StartupName) is string,
+            automaticObs = current.UseAutomaticObs, current.ReduceMotion, current.AlwaysShowScrollbars,
+            current.CheckUpdates, version = typeof(ShellWindow).Assembly.GetName().Version?.ToString(3),
+            port = current.ObsPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            hasPassword = current.ObsSecret.Length > 0, obsMessage
+        };
     }
 
-    [RelayCommand]
-    private void SetupObs()
+    internal void SetupObs()
     {
         try
         {
             var message = ObsSetup.Enable();
-            if (!store.Data.Preferences.UseAutomaticObs)
-                store.Update(data => data with { Preferences = data.Preferences with { ObsAutomatic = true } });
-            AutomaticObs = true;
-            ObsMessage = Strings.Get(message);
+            store.Update(data => data with { Preferences = data.Preferences with { ObsAutomatic = true } });
+            obsMessage = Strings.Get(message);
         }
-        catch (LocalizedError error) { ObsMessage = error.Message; }
+        catch (LocalizedError error) { obsMessage = error.Message; }
         catch (Exception error)
         {
             Debug.WriteLine(error.GetType().Name);
-            ObsMessage = Strings.Get("obs.setupFailed");
+            obsMessage = Strings.Get("obs.setupFailed");
         }
     }
 
-    [RelayCommand]
-    private void Save()
+    internal void Change(string field, JsonElement value)
     {
-        if (!ThemeColors.TryHex(AccentHex, out var color)) { Message = Strings.Get("app.accentInvalid"); return; }
-        var number = current.ObsPort;
-        if (ManualObs && (!int.TryParse(Port, out number) || number is < 1 or > 65535))
-        {
-            Message = Strings.Get("error.obsPort");
-            return;
-        }
-
         try
         {
-            var secret = Password.Length > 0 ? LocalStore.Protect(Password) : ClearPassword ? "" : current.ObsSecret;
-            using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
-            if (Autostart) key.SetValue(StartupName, $"\"{Environment.ProcessPath}\" --tray");
-            else key.DeleteValue(StartupName, throwOnMissingValue: false);
-            var next = new Preferences(Light, number, secret, ThemeColors.Hex(color), AutomaticObs,
-                ReduceMotion, AlwaysShowScrollbars, CheckUpdates);
+            if (field == "autostart")
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
+                if (value.GetBoolean()) key.SetValue(StartupName, $"\"{Environment.ProcessPath}\" --tray");
+                else key.DeleteValue(StartupName, throwOnMissingValue: false);
+                return;
+            }
+            var current = store.Data.Preferences;
+            var next = field switch
+            {
+                "light" => current with { Light = value.GetBoolean() },
+                "reduceMotion" => current with { ReduceMotion = value.GetBoolean() },
+                "alwaysShowScrollbars" => current with { AlwaysShowScrollbars = value.GetBoolean() },
+                "checkUpdates" => current with { CheckUpdates = value.GetBoolean() },
+                "automaticObs" => current with { ObsAutomatic = value.GetBoolean() },
+                "accentHex" when ThemeColors.TryHex(value.GetString() ?? "", out var color) =>
+                    current with { Accent = ThemeColors.Hex(color) },
+                "accentHex" => throw new LocalizedError("app.accentInvalid"),
+                "port" when int.TryParse(value.GetString(), out var port) && port is >= 1 and <= 65535 =>
+                    current with { ObsPort = port },
+                "port" => throw new LocalizedError("error.obsPort"),
+                "password" when value.GetString() is { Length: > 0 and <= 256 } password =>
+                    current with { ObsSecret = LocalStore.Protect(password) },
+                "clearPassword" when value.GetBoolean() => current with { ObsSecret = "" },
+                _ => throw new InvalidDataException()
+            };
+            if (next == current) return;
             store.Update(data => data with { Preferences = next });
-            current = next;
-            Password = "";
-            ClearPassword = false;
-            SaveCount++;
-            Saved?.Invoke(next);
-            Message = Strings.Get("deck.saved");
+            if (current.Light != next.Light || current.Accent != next.Accent) Saved?.Invoke(next);
         }
-        catch (Exception failure)
+        catch (LocalizedError) { throw; }
+        catch (Exception error)
         {
-            Debug.WriteLine(failure);
-            Message = Strings.Get("error.saveSettings");
+            Debug.WriteLine(error.GetType().Name);
+            throw new LocalizedError("error.saveSettings");
         }
     }
 }

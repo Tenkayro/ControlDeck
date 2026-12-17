@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { send, t, type Preferences, type Status } from './bridge'
 import { Icon } from './Icon'
 
@@ -32,31 +32,44 @@ function Toggle({label, hint, value, change}: {
   </label>
 }
 
-function values(prefs: Preferences) {
-  const {light, accentHex, autostart, automaticObs, port, reduceMotion, alwaysShowScrollbars, checkUpdates} = prefs
-  return {light, accentHex, autostart, automaticObs, port, reduceMotion, alwaysShowScrollbars, checkUpdates,
-    password: '', clearPassword: false}
+type Setting = 'light' | 'reduceMotion' | 'alwaysShowScrollbars' | 'checkUpdates' | 'autostart' |
+  'automaticObs' | 'accentHex' | 'port' | 'password' | 'clearPassword'
+
+function change(field: Setting, value: string | boolean) {
+  send('setting', {field, value})
+}
+
+function SettingInput({field, value, label, placeholder}: {
+  field: 'accentHex' | 'port' | 'password'; value: string; label: string; placeholder?: string
+}) {
+  const [input, edit] = useState<string | null>(null)
+  const secret = field === 'password'
+  const invalid = input !== null && (field === 'accentHex' ? !/^#[0-9a-f]{6}$/i.test(input)
+    : field === 'port' && (!/^\d+$/.test(input) || Number(input) < 1 || Number(input) > 65535))
+  return <label className="setting-input">
+    {field !== 'accentHex' && t(label)}
+    <input type={secret ? 'password' : 'text'} autoComplete="off" aria-label={t(label)}
+      inputMode={field === 'port' ? 'numeric' : 'text'} aria-invalid={invalid} value={input ?? value}
+      maxLength={secret ? 256 : field === 'port' ? 5 : 7} size={field === 'accentHex' ? 9 : 20}
+      placeholder={placeholder} onChange={event => edit(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === 'Escape') edit(null)
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur()
+      }}
+      onBlur={() => {
+        if (invalid) return
+        if (input !== null && input !== value && input.length) change(field, input)
+        edit(null)
+      }}/>
+    {invalid && <small>{t(field === 'port' ? 'error.obsPort' : 'app.accentInvalid')}</small>}
+  </label>
 }
 
 export function Settings({prefs, status, defaultAccent}: {
   prefs: Preferences; status: Status; defaultAccent: string
 }) {
   const [group, select] = useState(0)
-  const [saved, setSaved] = useState(() => values(prefs))
-  const [draft, setDraft] = useState(saved)
-  const [feedback, showFeedback] = useState(false)
-  const change = (patch: Partial<typeof draft>) => {
-    setDraft({...draft, ...patch})
-    showFeedback(false)
-  }
-  useEffect(() => {
-    if (!prefs.saveCount) return
-    const next = values(prefs)
-    setSaved(next)
-    setDraft(next)
-  }, [prefs.saveCount])
-  const dirty = (Object.keys(saved) as (keyof typeof saved)[]).some(key => draft[key] !== saved[key])
-  const accent = /^#[0-9a-f]{6}$/i.test(draft.accentHex) ? draft.accentHex : defaultAccent
+  const accent = prefs.accentHex
   const discord = status.discord
   return <main className="preferences">
     <div className="pref-layout">
@@ -68,33 +81,34 @@ export function Settings({prefs, status, defaultAccent}: {
           </button>)}
       </div>
       <div className="scroll pref-body" key={group}>
-        <h2>{t(groups[group][0])}</h2>
+        <div className="pref-heading"><h2>{t(groups[group][0])}</h2>
+          <small><Icon name="Checkmark"/>{t('settings.auto')}</small></div>
         {group === 0 && <>
           <section>
             <h3><Icon name="Power"/>{t('settings.startup')}</h3>
-            <Toggle label="settings.autostart" value={draft.autostart} change={autostart => change({autostart})}/>
-            <Toggle label="settings.checkUpdates" hint="settings.checkHint" value={draft.checkUpdates}
-              change={checkUpdates => change({checkUpdates})}/>
+            <Toggle label="settings.autostart" value={prefs.autostart} change={autostart => change('autostart', autostart)}/>
+            <Toggle label="settings.checkUpdates" hint="settings.checkHint" value={prefs.checkUpdates}
+              change={checkUpdates => change('checkUpdates', checkUpdates)}/>
           </section>
           <section>
             <h3><Icon name="Monitor"/>{t('nav.deck')}</h3>
-            <Toggle label="settings.motion" hint="settings.motionHint" value={draft.reduceMotion}
-              change={reduceMotion => change({reduceMotion})}/>
-            <Toggle label="settings.scrollbars" hint="settings.scrollHint" value={draft.alwaysShowScrollbars}
-              change={alwaysShowScrollbars => change({alwaysShowScrollbars})}/>
+            <Toggle label="settings.motion" hint="settings.motionHint" value={prefs.reduceMotion}
+              change={reduceMotion => change('reduceMotion', reduceMotion)}/>
+            <Toggle label="settings.scrollbars" hint="settings.scrollHint" value={prefs.alwaysShowScrollbars}
+              change={alwaysShowScrollbars => change('alwaysShowScrollbars', alwaysShowScrollbars)}/>
           </section>
         </>}
         {group === 1 && <>
           <section>
             <h3>{t('settings.theme')}</h3>
             <div className="theme-choices">
-              {[false,true].map(light => <button key={String(light)} aria-pressed={draft.light === light}
-                onClick={() => change({light})}>
+              {[false,true].map(light => <button key={String(light)} aria-pressed={prefs.light === light}
+                onClick={() => change('light', light)}>
                 <span className={light ? 'sample day' : 'sample'} style={{color:accent}}>
                   <Icon name="Grid"/><i/><i/><i/>
                 </span>
                 {t(light ? 'app.light' : 'app.dark')}
-                {draft.light === light && <Icon name="Checkmark"/>}
+                {prefs.light === light && <Icon name="Checkmark"/>}
               </button>)}
             </div>
           </section>
@@ -103,13 +117,12 @@ export function Settings({prefs, status, defaultAccent}: {
             <div className="row swatches">
               {[defaultAccent,'#77AEFF','#A78BFA','#F494BD','#FF956C','#E7C458'].map(color =>
                 <button key={color} style={{backgroundColor:color}} title={color} aria-label={color}
-                  aria-pressed={color.toLowerCase() === accent.toLowerCase()} onClick={() => change({accentHex:color})}/>)}
+                  aria-pressed={color.toLowerCase() === accent.toLowerCase()} onClick={() => change('accentHex', color)}/>)}
             </div>
             <div className="row">
-              <input aria-label={t('app.accent')} type="color" value={accent} onChange={e => change({accentHex:e.target.value})}/>
-              <input aria-label={t('app.accentHex')} value={draft.accentHex} size={9} maxLength={7}
-                onChange={e => change({accentHex:e.target.value})}/>
-              <button onClick={() => change({accentHex:defaultAccent})}><Icon name="ArrowClockwise"/>{t('app.accentReset')}</button>
+              <input aria-label={t('app.accent')} type="color" value={accent} onChange={e => change('accentHex', e.target.value)}/>
+              <SettingInput key={accent} field="accentHex" value={accent} label="app.accentHex"/>
+              <button onClick={() => change('accentHex', defaultAccent)}><Icon name="ArrowClockwise"/>{t('app.accentReset')}</button>
             </div>
           </section>
         </>}
@@ -127,19 +140,18 @@ export function Settings({prefs, status, defaultAccent}: {
           </section>
           <section>
             <h3><Icon name="ObsStudio"/>{t('categories.obs')}</h3>
-            <Toggle label="obs.automatic" value={draft.automaticObs}
-              change={automaticObs => change({automaticObs, password:'', clearPassword:false})}/>
-            {draft.automaticObs ? <>
+            <Toggle label="obs.automatic" value={prefs.automaticObs}
+              change={automaticObs => change('automaticObs', automaticObs)}/>
+            {prefs.automaticObs ? <>
               <p role="status">{prefs.obsMessage}</p>
               <button onClick={() => send('setup')}>{t('obs.setup')}</button>
             </> : <>
-              <label>{t('settings.obsPort')}<input inputMode="numeric" maxLength={5} value={draft.port}
-                onChange={e => change({port:e.target.value})}/></label>
-              <label>{t('settings.obsPassword')}<input type="password" autoComplete="off" maxLength={256}
-                value={draft.password} onChange={e => change({password:e.target.value})} disabled={draft.clearPassword}
-                placeholder={prefs.hasPassword ? t('settings.keepPassword') : ''}/></label>
-              {prefs.hasPassword && <Toggle label="settings.clearPassword" value={draft.clearPassword}
-                change={clearPassword => change({clearPassword, password:''})}/>}
+              <SettingInput field="port" value={prefs.port} label="settings.obsPort"/>
+              <SettingInput field="password" value="" label="settings.obsPassword"
+                placeholder={prefs.hasPassword ? t('settings.keepPassword') : ''}/>
+              <p>{t('settings.passwordHint')}</p>
+              {prefs.hasPassword && <button onClick={() => change('clearPassword',true)}>
+                <Icon name="Trash2"/>{t('settings.clearPassword')}</button>}
             </>}
           </section>
           <section><h3><Icon name="Spotify"/>{t('categories.spotify')}</h3><p>{t('settings.spotify')}</p></section>
@@ -151,14 +163,6 @@ export function Settings({prefs, status, defaultAccent}: {
         </section>}
       </div>
     </div>
-    {(dirty || feedback) && <footer>
-      <span role="status">{feedback ? prefs.message : t('settings.unsaved')}</span>
-      {dirty && <>
-        <button onClick={() => {setDraft(saved); showFeedback(false)}}>{t('settings.discard')}</button>
-        <button className="primary" onClick={() => {send('save',draft); showFeedback(true)}}>
-          <Icon name="Save"/>{t('app.save')}
-        </button>
-      </>}
-    </footer>}
+
   </main>
 }
