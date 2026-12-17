@@ -51,10 +51,11 @@ export function beginDrag(event: PointerEvent<HTMLButtonElement>, source: string
       const start = preview.getBoundingClientRect()
       const dx = end.left - start.left + (end.width - start.width) / 2
       const dy = end.top - start.top + (end.height - start.height) / 2
+      const easing = getComputedStyle(button).getPropertyValue('--spring-ease').trim()
       preview.animate([
         { translate: '0px 0px', opacity: 1 },
         { translate: dx + 'px ' + dy + 'px', opacity: 0 }
-      ], {duration: 145, easing: 'ease-out'}).onfinish = () => preview.remove()
+      ], {duration: 280, easing: easing || 'cubic-bezier(.34,1.56,.64,1)'}).onfinish = () => preview.remove()
     } else ghost?.remove()
     target?.classList.remove('over')
     button.classList.remove('drag-source')

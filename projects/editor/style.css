@@ -1,4 +1,5 @@
 *, *::before, *::after { box-sizing: border-box; user-select: none; -webkit-user-select: none }
+:root { --spring-ease: cubic-bezier(.34,1.56,.64,1) }
 body { margin: 0; background: #090909; font: 13px/1.5 'Geist Variable', 'Segoe UI Variable', 'Segoe UI', sans-serif }
 .app {
   color-scheme: dark;
@@ -148,22 +149,23 @@ button.primary:disabled { background: var(--control); border-color: var(--line);
 /* Pointer tracking stays immediate. Animate only the pickup and release. */
 @media (prefers-reduced-motion: no-preference) {
   .app, nav, aside, button, select, input, textarea, summary, i, .empty, nav button::after {
-    transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
-    transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(.2,.7,.25,1);
+    transition: background-color 200ms var(--spring-ease), border-color 200ms var(--spring-ease),
+      color 200ms var(--spring-ease), box-shadow 200ms var(--spring-ease), opacity 200ms var(--spring-ease),
+      scale 280ms var(--spring-ease), transform 280ms var(--spring-ease);
   }
-  .drag-preview { transition: none; animation: pickup 125ms ease-out }
+  .drag-preview { transition: none; animation: pickup 220ms var(--spring-ease) }
   button:active:enabled:not(.drag-source,.drag-preview) { scale: .975 }
   .tile:hover:not(.drag-source,.drag-preview,.over) > :first-child { scale: 1.07 }
   .tile:hover .empty { opacity: 1 }
   .library button:hover i { transform: translateX(2px) }
-  .workspace, .page, .preview, .inspector h2, .notice { animation: enter 190ms ease-out }
-  [popover]:popover-open { animation: reveal 125ms ease-out }
+  .workspace, .page, .preview, .inspector h2, .notice { animation: enter 280ms var(--spring-ease) }
+  [popover]:popover-open { animation: reveal 240ms var(--spring-ease) }
   @supports (interpolate-size: allow-keywords) {
     details::details-content {
       interpolate-size: allow-keywords;
       block-size: 0; overflow: clip; opacity: 0;
-      transition: block-size 190ms ease, opacity 150ms ease, content-visibility 190ms allow-discrete;
+      transition: block-size 280ms var(--spring-ease), opacity 240ms var(--spring-ease),
+        content-visibility 280ms var(--spring-ease) allow-discrete;
     }
     details[open]::details-content { block-size: auto; opacity: 1 }
   }
@@ -192,7 +194,7 @@ select, option, optgroup { background: var(--field); color: var(--text) }
 @supports (appearance: base-select) {
   select, select::picker(select) { appearance: base-select }
   select { align-items: center; gap: 8px; overflow: hidden; white-space: nowrap }
-  select::picker-icon { color: var(--muted); font-size: 11px }
+  select::picker-icon { color: var(--muted); font-size: 11px; transition: rotate 280ms var(--spring-ease) }
   select:open::picker-icon { rotate: 180deg }
   select::picker(select) {
     background: var(--panel); color: var(--text); border: 1px solid var(--border);
