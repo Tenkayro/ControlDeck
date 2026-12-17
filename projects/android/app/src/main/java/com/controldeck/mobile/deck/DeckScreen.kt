@@ -426,7 +426,8 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
                         val counter = tile.action == "nav.pageNumber"
                         val enabled = settled && tile.action.isNotEmpty() && !counter &&
                             (tile.isNavigation || (online && !deck.pending))
-                        DeckTile(tile, deck.states[tile.state], level, enabled, size,
+                        val song = if (tile.action == "spotify.play" || tile.action == "spotify.info") deck.song else null
+                        DeckTile(tile, song, deck.states[tile.state], level, enabled, size,
                             position = position.takeIf { counter }) { press(index) }
                     }
                 }
@@ -436,7 +437,7 @@ private fun DeckGrid(page: DeckPage, deck: DeckState, settled: Boolean, position
 }
 
 @Composable
-private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
+private fun DeckTile(key: DeckKey, song: Song?, state: String?, level: Int?, enabled: Boolean, modifier: Modifier, position: String?,
     press: () -> Unit) {
     val hasContent = key.action.isNotEmpty() || key.label.isNotEmpty() || key.iconId != null || key.image != null
     val colors = MaterialTheme.colorScheme
@@ -483,10 +484,26 @@ private fun DeckTile(key: DeckKey, state: String?, level: Int?, enabled: Boolean
     }.clickable(enabled = interactive, role = Role.Button, onClick = press)
     Box(
         modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(shape).background(surface).border(if (active) 2.dp else 1.dp, outline, shape)
-            .then(behavior).padding(3.dp),
+            .then(behavior).padding(if (song == null) 3.dp else 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (song != null) {
+            song.cover?.let {
+                Image(it, null, Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xDC090909))
+                .padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                DeckIcon(if (key.action == "spotify.info") "Spotify" else if (song.playing) "Pause" else "Play", Color.White, size = 14.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                        lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (song.artist.isNotBlank()) Text(song.artist, color = Color.LightGray, fontSize = 10.sp,
+                        lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val bitmap = remember(key.image) {
                 key.image?.let {
                     runCatching {

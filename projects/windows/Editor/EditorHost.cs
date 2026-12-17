@@ -106,7 +106,7 @@ public sealed partial class ShellWindow
         Send(new { status = new {
             discord = server.Discord.Status, discordBusy = discordLink != null,
             prefs.Light, accent = ThemeColors.Hex(accent), ink = ThemeColors.UseDarkForeground(accent) ? "black" : "white",
-            Model.ServerReady, Model.ServerStatus, updates.Status, updates.HasUpdate, updates.IsBusy
+            Model.ServerReady, Model.ServerStatus, updates.Status, updates.Download, updates.HasUpdate, updates.IsBusy
         }});
     }
 
@@ -124,7 +124,7 @@ public sealed partial class ShellWindow
             if (command == "ready" && !ready)
             {
                 ready = true;
-                Send(new { strings = Strings.All, icons = Model.Icons, defaultAccent = Preferences.DefaultAccent,
+                Send(new { server.Song, strings = Strings.All, icons = Model.Icons, defaultAccent = Preferences.DefaultAccent,
                     actions = ActionCatalog.Items.Select(a => new { a.Id, a.Name, a.Icon, a.Category }) });
                 SendStatus();
             }

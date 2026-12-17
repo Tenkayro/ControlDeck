@@ -24,6 +24,8 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
     [NotifyCanExecuteChangedFor(nameof(InstallCommand))]
     public partial bool IsBusy { get; set; }
 
+    public sealed record Transfer(long Bytes, long Total, long BytesPerSecond);
+    [ObservableProperty] public partial Transfer? Download { get; set; }
     public bool HasUpdate => available is not null;
 
     private bool CanCheck() => !IsBusy;
@@ -83,11 +85,13 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
         catch (Exception error)
         {
             System.Diagnostics.Debug.WriteLine(error);
+            Download = null;
             Status = Strings.Get("update.downloadFailed");
             IsBusy = false;
             return;
         }
 
+        Download = null;
         Status = Strings.Get("update.installing");
         try { install(path); }
         catch (Exception error)
@@ -98,7 +102,7 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
         }
     }
 
-    private static async Task<string> DownloadFile(ReleaseAsset target, Version version)
+    private async Task<string> DownloadFile(ReleaseAsset target, Version version)
     {
         string? path = null;
         try
@@ -108,10 +112,13 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
             var destination = Path.Combine(directory, $"ControlDeck-{version}.exe");
             if (File.Exists(destination))
             {
+                Status = Strings.Get("update.verifying");
                 await using var saved = File.OpenRead(destination);
                 if (saved.Length == target.Size && CryptographicOperations.FixedTimeEquals(
                     await SHA256.HashDataAsync(saved), Convert.FromHexString(target.Digest![7..]))) return destination;
             }
+            Status = Strings.Get("update.downloading");
+            Download = new(0, target.Size, 0);
             path = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
             using var response = await Http.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
@@ -121,13 +128,22 @@ public sealed partial class ReleaseUpdates(Action<string> install) : ObservableO
             {
                 var buffer = new byte[65536];
                 long total = 0;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                long last = 0;
                 int count;
                 while ((count = await source.ReadAsync(buffer, timeout.Token)) > 0)
                 {
                     if ((total += count) > target.Size) throw new InvalidDataException();
                     hash.AppendData(buffer.AsSpan(0, count));
                     await file.WriteAsync(buffer.AsMemory(0, count), timeout.Token);
+                    var elapsed = clock.ElapsedMilliseconds;
+                    if (elapsed - last >= 150 || total == target.Size)
+                    {
+                        Download = new(total, target.Size, total * 1000 / Math.Max(1, elapsed));
+                        last = elapsed;
+                    }
                 }
+                Status = Strings.Get("update.verifying");
                 if (total != target.Size || !CryptographicOperations.FixedTimeEquals(
                     hash.GetHashAndReset(), Convert.FromHexString(target.Digest![7..]))) throw new InvalidDataException();
             }

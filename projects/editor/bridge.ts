@@ -7,7 +7,7 @@ export type Tile = {
   iconColor: string | null; iconSize: number; selected: boolean; canRun: boolean; hasContent: boolean; background: string | null; foreground: string | null
 }
 export type Deck = {
-  parentId: string; needsDiscord: boolean; folderIds: string[]; folderSlots: number[]
+  parentId: string; needsDiscord: boolean; folderIds: string[]; infoSlots: number[]; songSlots: number[]; folderSlots: number[]
   profiles: Choice[]; pages: Choice[]; profileId: string; pageId: string; screens: number[]
   selectedScreen: number; tileCountLabel: string; tiles: Tile[]; index: number; keyTitle: string
   iconColor: string | null; iconSize: number; discordChannel: boolean; label: string; icon: string; color: string; argument: string; argumentHint: string
@@ -24,12 +24,15 @@ export type Preferences = {
   light: boolean; accentHex: string; autostart: boolean; automaticObs: boolean
   port: string; hasPassword: boolean; message: string; obsMessage: string
 }
+export type Song = { title: string; artist: string; cover: string | null; playing: boolean }
 export type Status = {
+  download: { bytes: number; total: number; bytesPerSecond: number } | null
   discord: { linked: boolean; account: string | null; message: string | null }; discordBusy: boolean
   light: boolean; accent: string; ink: string; serverReady: boolean; serverStatus: string
   status: string; hasUpdate: boolean; isBusy: boolean
 }
 type State = {
+  song: Song | null
   strings: Record<string, string>; actions: Action[]; icons: Choice[]; defaultAccent: string
   status: Status; error?: string; deck?: Deck; prefs?: Preferences; pair?: Pair
 }

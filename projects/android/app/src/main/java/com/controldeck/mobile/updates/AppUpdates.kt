@@ -21,7 +21,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-internal data class UpdateStatus(val message: String, val version: String? = null, val busy: Boolean = false)
+internal data class UpdateStatus(val message: String, val version: String? = null, val busy: Boolean = false,
+    val progress: Float? = null, val details: String = "")
 
 internal class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient.Builder().followSslRedirects(false)
@@ -115,6 +116,7 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
         val partial = File(directory, "ControlDeck.partial")
         val hash = MessageDigest.getInstance("SHA-256")
         if (file.length() == target.size) {
+            state.value = UpdateStatus(tr("update.verifying"), target.version, busy = true)
             val cached = file.inputStream().use { input ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(64 * 1024)
@@ -128,11 +130,14 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
             if (cached.equals(target.sha256, ignoreCase = true)) return validatePackage(file, target)
         }
         try {
+            state.value = UpdateStatus(tr("update.downloading"), target.version, busy = true, progress = 0f)
             http.newCall(Request.Builder().url(target.url).build()).execute().use { response ->
                 check(response.isSuccessful)
                 checkNotNull(response.body).byteStream().use { input ->
                     partial.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
+                        val start = android.os.SystemClock.elapsedRealtime()
+                        var last = 0L
                         var total = 0L
                         while (true) {
                             val count = input.read(buffer)
@@ -141,11 +146,20 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
                             check(total <= target.size)
                             hash.update(buffer, 0, count)
                             output.write(buffer, 0, count)
+                            val elapsed = (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1)
+                            if (elapsed - last >= 150 || total == target.size) {
+                                last = elapsed
+                                val details = tr("update.transfer", total * 100 / target.size, total / 1e6,
+                                    target.size / 1e6, total / 1000.0 / elapsed)
+                                state.value = UpdateStatus(tr("update.downloading"), target.version, true,
+                                    total.toFloat() / target.size, details)
+                            }
                         }
                         check(total == target.size)
                     }
                 }
             }
+            state.value = UpdateStatus(tr("update.verifying"), target.version, busy = true)
             check(hash.digest().joinToString("") { "%02x".format(it) }.equals(target.sha256, ignoreCase = true))
             check(partial.renameTo(file))
             return validatePackage(file, target)

@@ -1,6 +1,10 @@
 package com.controldeck.mobile.network
 
 import android.app.Application
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.ui.graphics.asImageBitmap
+import com.controldeck.mobile.deck.Song
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -242,17 +246,19 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
                 val parsed = runCatching {
                     val json = JSONObject(text)
                     val config = if (json.getString("type") == "configuration") Configuration.read(json) else null
-                    json to config
+                    val song = if (json.optString("type") == "spotify") json.optJSONObject("song")?.let(::parseSong) else null
+                    Triple(json, config, song)
                 }
                 handler.post {
                     if (socket != webSocket) return@post
-                    val (json, configuration) = parsed.getOrElse {
+                    val (json, configuration, song) = parsed.getOrElse {
                         disconnect()
                         showConnection(Connection.OFFLINE)
                         _message.value = tr(if (it is UnsupportedDeckProtocol) "error.protocol" else "error.invalidConfig")
                         return@post
                     }
-                    readMessage(json, configuration, paired.endpoint.pin)
+                    if (json.optString("type") == "spotify") _deck.value = _deck.value.copy(song = song)
+                    else readMessage(json, configuration, paired.endpoint.pin)
                 }
             }
 
@@ -264,6 +270,20 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
                 handler.post { lost(webSocket) }
             }
         })
+    }
+
+    // Decode on the socket reader thread once per update, never during composition.
+    private fun parseSong(data: JSONObject): Song {
+        val cover = runCatching {
+            val encoded = data.optString("cover")
+            if (encoded.length !in 8..200000) return@runCatching null
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth !in 1..160 || bounds.outHeight !in 1..160) return@runCatching null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+        return Song(data.optString("title"), data.optString("artist"), data.optBoolean("playing"), cover)
     }
 
     private fun readMessage(message: JSONObject, configuration: Configuration?, pin: String) {
@@ -340,7 +360,7 @@ internal class DeckConnection(application: Application) : AndroidViewModel(appli
     }
 
     private fun showConnection(connection: Connection) {
-        _deck.value = _deck.value.copy(connection = connection, hardware = Hardware(), states = emptyMap())
+        _deck.value = _deck.value.copy(connection = connection, hardware = Hardware(), states = emptyMap(), song = null)
     }
 
     private fun commandTimedOut() {

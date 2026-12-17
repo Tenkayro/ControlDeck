@@ -9,7 +9,7 @@ import './style.css'
 
 
 function App() {
-  const {status, deck, prefs, pair, actions, icons, defaultAccent, error} = useEditor()
+  const {song, status, deck, prefs, pair, actions, icons, defaultAccent, error} = useEditor()
   if (!status) return null
   return <div className={'app' + (status.light ? ' light' : '')}
     style={{'--accent':status.accent, '--ink':status.ink} as React.CSSProperties}>
@@ -23,7 +23,7 @@ function App() {
     </nav>
     {error && <div role="alert">{error}</div>}
     {deck && status.hasUpdate && <div className="notice"><Updates status={status}/></div>}
-    {deck && <Workspace key={deck.profileId} status={status} deck={deck} actions={actions} icons={icons}/>}
+    {deck && <Workspace song={song} key={deck.profileId} status={status} deck={deck} actions={actions} icons={icons}/>}
     {pair && <Devices pair={pair}/>}
     {prefs && <Settings prefs={prefs} status={status} defaultAccent={defaultAccent}/>}
   </div>

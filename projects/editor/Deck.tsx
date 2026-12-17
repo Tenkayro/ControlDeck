@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { beginDrag } from './drag'
-import { edit, send, t, type Action, type Choice, type Deck, type Status } from './bridge'
+import { edit, send, t, type Action, type Choice, type Deck, type Status, type Song } from './bridge'
 import { Icon, IconPicker } from './Icon'
 
 function Collection({kind, items, selected, removable, folders = []}: {
@@ -62,7 +62,7 @@ function Library({actions, index}: {actions: Action[]; index: number}) {
   </aside>
 }
 
-function Preview({deck}: {deck: Deck}) {
+function Preview({deck, song}: {deck: Deck; song: Song | null}) {
   const menu = useRef<HTMLDivElement>(null)
   const [context, setContext] = useState(deck.tiles[0])
   function choose(command: string) {
@@ -101,10 +101,17 @@ function Preview({deck}: {deck: Deck}) {
           target?.focus()
         }
       }}>
+      {song && deck.songSlots.includes(tile.index) ? <>
+        {song.cover && <img className="cover" alt="" src={'data:image/png;base64,' + song.cover}/>}
+        <div className="song"><Icon name={deck.infoSlots.includes(tile.index) ? 'Spotify' : song.playing ? 'Pause' : 'Play'}/>
+          <div><strong>{song.title}</strong><small>{song.artist}</small></div>
+        </div>
+      </> : <>
       {tile.image ? <img alt="" src={'data:image/png;base64,' + tile.image} /> :
         tile.hasContent ? <Icon name={tile.symbol} color={tile.iconColor}/> : <span className="empty">+</span>}
       {deck.folderSlots.includes(tile.index) && <small className="folder-mark" title={t('nav.openFolder')}><Icon name="FolderOpen"/></small>}
       {tile.label && <span>{tile.label}</span>}
+      </>}
     </button>)}
     <div ref={menu} className="tile-menu" popover="auto">
       <button onClick={() => choose('select')}><Icon name="Pencil"/>{t('deck.edit')}</button>
@@ -154,7 +161,7 @@ function Inspector({d, icons, connected, open}: {d: Deck; icons: Choice[]; conne
   </section>
 }
 
-export function Workspace({deck: d, actions, icons, status}: {status: Status; deck: Deck; actions: Action[]; icons: Choice[]}) {
+export function Workspace({deck: d, actions, icons, status, song}: {song: Song | null; status: Status; deck: Deck; actions: Action[]; icons: Choice[]}) {
   const parent = d.pages.find(p => p.id === d.parentId)
   const busy = status.discordBusy
   const connected = !!status.discord.account
@@ -180,7 +187,7 @@ export function Workspace({deck: d, actions, icons, status}: {status: Status; de
             {t(busy ? 'app.cancel' : 'discord.connect')}
           </button>
         </div>}
-        <Preview key={d.pageId + d.selectedScreen} deck={d}/>
+        <Preview song={song} key={d.pageId + d.selectedScreen} deck={d}/>
         <div className="row controls">
           <button onClick={() => send('resize')}><Icon name="Grid"/>{d.tileCountLabel}</button>
           {d.screens.length > 1 && <label>{t('deck.screen')}

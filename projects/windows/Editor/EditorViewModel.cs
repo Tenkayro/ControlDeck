@@ -308,7 +308,7 @@ public sealed partial class EditorViewModel : ObservableObject
         try
         {
             if (await dialogs.PickImage() is not { } path) return;
-            draftImage = await EditorImages.Import(path);
+            draftImage = await ControlDeck.Deck.DeckImages.Import(path);
             RestoreSelection(() => SelectedIcon = null);
             unmatchedIcon = null;
             MarkDirty();

@@ -3,8 +3,16 @@ import { send, t, type Preferences, type Status } from './bridge'
 import { Icon } from './Icon'
 
 export function Updates({status}: {status: Status}) {
+  const transfer = status.download
+  const mb = (bytes: number) => (bytes / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2})
   return <div className="row">
-    <span role="status">{status.status}</span>
+    <span role="status">{status.status}
+      {transfer && <>
+        <progress value={transfer.bytes} max={transfer.total}/>
+        {t('update.transfer').replace('{0}', String(Math.floor(100 * transfer.bytes / transfer.total)))
+          .replace('{1}',mb(transfer.bytes)).replace('{2}',mb(transfer.total)).replace('{3}',mb(transfer.bytesPerSecond))}
+      </>}
+    </span>
     {status.hasUpdate && <button className="primary" disabled={status.isBusy}
       onClick={() => send('install')}>{t('update.install')}</button>}
   </div>

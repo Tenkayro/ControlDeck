@@ -72,7 +72,15 @@ internal fun UpdatesDialog(status: UpdateStatus, automatic: Boolean, check: () -
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(tr(if (automatic) "update.notice" else "update.title")) },
-        text = { Text(status.message) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(status.message)
+                if (status.progress != null) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
+                    Text(status.details, style = MaterialTheme.typography.labelMedium)
+                } else if (status.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
         confirmButton = {
             if (status.version != null) TextButton(onClick = install, enabled = !status.busy) { Text(tr("update.install")) }
             else TextButton(onClick = check, enabled = !status.busy) { Text(tr("update.check")) }

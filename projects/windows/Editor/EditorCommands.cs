@@ -14,6 +14,8 @@ public sealed partial class EditorViewModel
         parentId = folderHistory.FirstOrDefault(id => profile.Pages.Any(p => p.Id == id))
             ?? profile.Pages.First(p => !p.IsFolder).Id,
         folderIds = profile.Pages.Where(p => p.IsFolder).Select(p => p.Id),
+        infoSlots = Tiles.Where(t => page.Keys[t.Index].Action == "spotify.info").Select(t => t.Index),
+        songSlots = Tiles.Where(t => page.Keys[t.Index].Action is "spotify.play" or "spotify.info").Select(t => t.Index),
         folderSlots = Tiles.Where(t => page.Keys[t.Index].Action == NavigationActions.Folder).Select(t => t.Index),
         discordChannel = page.Keys[index].Action is "discord.textChannel" or "discord.voiceChannel",
         Profiles, Pages, profileId = profile.Id, pageId = page.Id, Screens, SelectedScreen,

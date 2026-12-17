@@ -11,10 +11,36 @@ using Playback = Windows.Media.Control.GlobalSystemMediaTransportControlsSession
 
 namespace ControlDeck.Integrations.Spotify;
 
+internal sealed record Song(string Title, string Artist, string? Cover, bool Playing);
+
 internal sealed class SpotifyPlayer
 {
     private GlobalSystemMediaTransportControlsSessionManager? manager;
     private DateTimeOffset? pauseAt;
+    internal volatile Song? Song;
+    private long retryArtwork;
+
+    private async Task ReadSong(Session session, bool playing, CancellationToken cancel)
+    {
+        var media = await session.TryGetMediaPropertiesAsync().AsTask(cancel);
+        if (string.IsNullOrWhiteSpace(media?.Title)) { Song = null; return; }
+        var previous = Song;
+        var artist = media.Artist ?? "";
+        var same = previous?.Title == media.Title && previous.Artist == artist;
+        var cover = same ? previous?.Cover : null;
+        if (cover == null && (!same || Environment.TickCount64 >= retryArtwork) && media.Thumbnail != null)
+        {
+            retryArtwork = Environment.TickCount64 + 5000;
+            try
+            {
+                using var stream = await media.Thumbnail.OpenReadAsync().AsTask(cancel);
+                cover = await DeckImages.Thumbnail(stream, 160);
+            }
+            catch (Exception error) when (!cancel.IsCancellationRequested) { Debug.WriteLine(error); }
+        }
+        var next = new Song(media.Title, artist, cover, playing);
+        if (next != previous) Song = next;
+    }
     private readonly object timerLock = new();
 
     private async Task<Session?> Find(CancellationToken cancel)
@@ -54,7 +80,7 @@ internal sealed class SpotifyPlayer
 
     internal bool TimerActive { get { lock (timerLock) return pauseAt != null; } }
 
-    internal async Task Read(Dictionary<string, string> states, bool readVolume, CancellationToken cancel)
+    internal async Task Read(Dictionary<string, string> states, bool readVolume, bool readSong, CancellationToken cancel)
     {
         var session = await Find(cancel);
         var info = session?.GetPlaybackInfo();
@@ -68,6 +94,9 @@ internal sealed class SpotifyPlayer
         if (due && session != null && info?.PlaybackStatus == Playback.Playing)
             await session.TryPauseAsync().AsTask(cancel);
         if (readVolume && Volume() is int volume) states["spotify.volume"] = Strings.Format("status.percent", volume);
+        if (readSong && session != null && info != null)
+            await ReadSong(session, info.PlaybackStatus == Playback.Playing, cancel);
+        else Song = null;
         if (info == null) return;
         states["spotify.play"] = info.PlaybackStatus == Playback.Playing ? "on" : "off";
         if (info.IsShuffleActive is bool shuffle) states["spotify.shuffle"] = shuffle ? "on" : "off";

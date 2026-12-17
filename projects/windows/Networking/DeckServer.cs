@@ -36,6 +36,8 @@ internal sealed class DeckServer : IAsyncDisposable
     private Task? obsMonitoring;
     private Task? discordMonitoring;
     public Pairing Pairing { get; }
+    internal object? Song => runtime.CurrentSong;
+    internal event Action? SongChanged { add => runtime.SongChanged += value; remove => runtime.SongChanged -= value; }
     internal DiscordRpc Discord => runtime.Discord;
     internal string[] ObsChoices(string action, string field, string dependency) => runtime.ObsChoices(action, field, dependency);
 
@@ -156,6 +158,7 @@ internal sealed class DeckServer : IAsyncDisposable
 
     private async Task Publish(Session session)
     {
+        object? lastSong = null;
         string? revision = null;
 
         do
@@ -170,6 +173,12 @@ internal sealed class DeckServer : IAsyncDisposable
                 revision = configuration.Revision;
             }
 
+            var song = Song;
+            if (!ReferenceEquals(lastSong, song))
+            {
+                await session.Send(new { type = "spotify", song });
+                lastSong = song;
+            }
             var states = runtime.States.Concat(runtime.ObsStates).Concat(Discord.States)
                 .ToDictionary(pair => WireStateId(pair.Key), pair => pair.Value, StringComparer.Ordinal);
             var lease = session.MakeLease();

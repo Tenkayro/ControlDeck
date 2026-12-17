@@ -22,6 +22,7 @@ internal sealed class ActionRuntime : IDisposable
     private HardwareStatus hardwareStatus = new();
     private Dictionary<string, string> actionStates = new();
 
+    internal Spotify.Song? CurrentSong => spotify.Song;
     private readonly Spotify.SpotifyPlayer spotify = new();
     internal DiscordRpc Discord { get; }
 
@@ -39,6 +40,7 @@ internal sealed class ActionRuntime : IDisposable
     private readonly SemaphoreSlim refresh = new(0, 1);
     private readonly SemaphoreSlim refreshObs = new(0, 1);
     internal event Action? Refreshed;
+    internal event Action? SongChanged;
 
     public async Task Monitor(CancellationToken stopping)
     {
@@ -61,11 +63,15 @@ internal sealed class ActionRuntime : IDisposable
                 catch (Exception error) { Debug.WriteLine(error); }
             }
             var keys = store.Configuration.Profiles.SelectMany(p => p.Pages).SelectMany(p => p.Keys);
+            var previousSong = spotify.Song;
             if (spotify.TimerActive || keys.Any(k => k.Action.StartsWith("spotify.", StringComparison.Ordinal)))
             {
-                try { await spotify.Read(states, keys.Any(k => k.Action == "spotify.volume"), stopping); }
+                try { await spotify.Read(states, keys.Any(k => k.Action == "spotify.volume"),
+                    keys.Any(k => k.Action is "spotify.play" or "spotify.info"), stopping); }
                 catch (Exception error) { Debug.WriteLine(error); }
             }
+            else spotify.Song = null;
+            if (previousSong != spotify.Song) SongChanged?.Invoke();
             try { await media.Read(states, stopping); }
             catch (Exception error) { Debug.WriteLine(error); }
             Volatile.Write(ref actionStates, states);

@@ -91,12 +91,15 @@ data class Hardware(
 
 enum class Connection { UNPAIRED, PAIRING, CONNECTING, ONLINE, OFFLINE, DISCONNECTED, REVOKED, UNTRUSTED }
 
+data class Song(val title: String, val artist: String, val playing: Boolean, val cover: androidx.compose.ui.graphics.ImageBitmap?)
+
 data class DeckState(
     val connection: Connection = Connection.UNPAIRED,
     val configuration: Configuration? = null,
     val hardware: Hardware = Hardware(),
     val states: Map<String, String> = emptyMap(),
     val pending: Boolean = false,
+    val song: Song? = null,
 )
 
 internal class UnsupportedDeckProtocol : IllegalArgumentException()

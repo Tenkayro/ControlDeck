@@ -416,6 +416,8 @@
   "update.checkFailed": "Could not check for updates.",
   "update.checking": "Checking for updates…",
   "update.downloadFailed": "Could not download or verify the update.",
+  "update.verifying": "Verifying update…",
+  "update.transfer": "{0}% · {1} / {2} MB · {3} MB/s",
   "update.downloading": "Downloading update…",
   "update.idle": "Check GitHub for a new release.",
   "update.current": "ControlDeck is up to date.",
